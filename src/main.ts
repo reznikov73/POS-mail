@@ -4,6 +4,12 @@ import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import type { ReaderActionPayload } from "./reader-state.ts";
+import {
+  initReaderWindow as initDetachedReaderWindow,
+  openMessageWindow as openDetachedMessageWindow,
+  type ReaderWindowDeps,
+} from "./reader-window.ts";
 import {
   CONTACTS_COL_LIMITS,
   LAYOUT_DEFAULTS,
@@ -3100,12 +3106,14 @@ function normalizeRecipients(value: string): string {
 }
 
 function closeCompose(saveDraft = true): void {
-  if (saveDraft) void saveDraftNow(true);
   stopDraftAutosave();
   if (document.body.classList.contains("compose-window")) {
+    // В отдельном окне onCloseRequested сам досохраняет черновик и шлёт mail-changed.
+    if (!saveDraft) skipComposeCloseSave = true;
     void getCurrentWindow().close();
     return;
   }
+  if (saveDraft) void saveDraftNow(true);
   composeOverlay?.classList.add("hidden");
 }
 
@@ -3315,6 +3323,7 @@ function initComposeFormatting(): void {
     });
   });
   composeBody?.addEventListener("paste", (e) => {
+    if (e.defaultPrevented) return;
     e.preventDefault();
     const text = e.clipboardData?.getData("text/plain") ?? "";
     document.execCommand("insertText", false, text);
@@ -6425,6 +6434,8 @@ function initComposeWindowChrome(): void {
   });
 }
 
+let skipComposeCloseSave = false;
+
 async function initComposeWindow(): Promise<void> {
   document.body.classList.add("compose-window");
   // TASK-102: сбрасываем inline-размер, оставленный CSS resize:both (серые полосы).
@@ -6451,9 +6462,33 @@ async function initComposeWindow(): Promise<void> {
   composeCancel?.addEventListener("click", () => closeCompose(true));
   document.getElementById("compose-x")?.addEventListener("click", () => closeCompose(true));
   composeDraftBtn?.addEventListener("click", () => void saveDraftNow(false));
+  composeSignature?.addEventListener("change", () => {
+    applySignature(composeSignature.value || null);
+  });
   document.getElementById("compose-improve")?.addEventListener("click", () => void improveComposeText());
   initComposeAi();
   composeFiles?.addEventListener("change", () => void onFilesPicked());
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      void sendCompose();
+      return;
+    }
+    if (e.key === "Escape") {
+      const aiConfirm = document.getElementById("compose-ai-confirm");
+      if (aiConfirm && !aiConfirm.classList.contains("hidden")) {
+        pendingAiReply = "";
+        aiConfirm.classList.add("hidden");
+        return;
+      }
+      const suggest = document.getElementById("compose-to-suggest");
+      if (suggest && !suggest.classList.contains("hidden")) {
+        suggest.classList.add("hidden");
+        return;
+      }
+      closeCompose(true);
+    }
+  });
   const key = new URLSearchParams(location.search).get("key") ?? "";
   let prefill: Parameters<typeof openCompose>[0] = {};
   if (key) {
@@ -6470,537 +6505,58 @@ async function initComposeWindow(): Promise<void> {
   openCompose(prefill);
   const win = getCurrentWindow();
   void win.onCloseRequested(async () => {
-    await saveDraftNow(true);
+    stopDraftAutosave();
+    if (!skipComposeCloseSave) {
+      await saveDraftNow(true);
+    }
+    skipComposeCloseSave = false;
     await emitTo("main", "mail-changed");
   });
 }
 
-/** Окно чтения у нас одно: переиспользуем его вместо нового процесса на каждое письмо (TASK-094). */
-let readerWindow: WebviewWindow | null = null;
+function createReaderWindowDeps(): ReaderWindowDeps {
+  return {
+    getActiveAccountId: () => activeAccountId,
+    setActiveAccountId: (id) => {
+      activeAccountId = id;
+    },
+    getCurrentFolder: () => currentFolder,
+    setCurrentFolder: (folder) => {
+      currentFolder = folder;
+    },
+    getCurrentMessage: () => currentMessage,
+    setCurrentMessage: (m) => {
+      currentMessage = m;
+    },
+    getCurrentBodyHtml: () => currentBody?.html ?? null,
+    clearRecipientsCache: () => {
+      recipientsCache.clear();
+    },
+    initWindowDrag,
+    addResizeHandles,
+    initToastAction,
+    openReadingFocusFallback: () => openReadingFocus(),
+    showToast,
+    messageTime,
+    fullDate,
+    folderDisplay,
+    splitFolderKey,
+    extractAddress,
+    prefixedSubject,
+    quotedOriginal,
+    renderSender,
+    ensureRecipients,
+    loadBody,
+    wrapHtml,
+  };
+}
 
 function openMessageWindow(m: MessageHeader): void {
-  const payload: ReaderPayload = {
-    account: activeAccountId,
-    folder: currentFolder,
-    uid: m.uid,
-    subject: m.subject,
-    from: m.from,
-    date: m.date,
-  };
-  // Окно уже открыто — показываем другое письмо в нём же, не плодя процессы.
-  if (readerWindow) {
-    void readerWindow.unminimize().catch(() => {});
-    void readerWindow.setFocus().catch(() => {});
-    void emitTo("msg-reader", "reader-show", payload).catch(() => {});
-    return;
-  }
-  const url = `index.html?reader=1&d=${encodeURIComponent(JSON.stringify(payload))}`;
-  let rw = 980;
-  let rh = 760;
-  try {
-    const g = JSON.parse(localStorage.getItem("soroka.readerGeom") ?? "null") as
-      | { w: number; h: number }
-      | null;
-    if (g && g.w >= 620 && g.h >= 460) {
-      rw = g.w;
-      rh = g.h;
-    }
-  } catch {
-    /* размер по умолчанию */
-  }
-  try {
-    const w = new WebviewWindow("msg-reader", {
-      url,
-      title: `POS Mail — ${m.subject || "письмо"}`.slice(0, 90),
-      width: rw,
-      height: rh,
-      minWidth: 620,
-      minHeight: 460,
-      // TASK-100: без системной рамки и без системного ресайза — размер меняем сами,
-      // иначе край окна перехватывает захват и тянет медленно.
-      resizable: false,
-      decorations: false,
-      shadow: true,
-    });
-    readerWindow = w;
-    void w.once("tauri://destroyed", () => {
-      readerWindow = null;
-    });
-    w.once("tauri://error", (e) => {
-      readerWindow = null;
-      showToast(`Не удалось открыть окно: ${String(e.payload)}`);
-      openReadingFocus();
-    });
-  } catch (err) {
-    // Окно с таким label могло остаться от прошлой сессии — шлём событие в него.
-    void emitTo("msg-reader", "reader-show", payload).catch(() => {
-      showToast(`Не удалось открыть окно: ${String(err)}`);
-      openReadingFocus();
-    });
-  }
+  openDetachedMessageWindow(m, createReaderWindowDeps());
 }
-
-interface ReaderPayload {
-  account: string;
-  folder: string;
-  uid: number;
-  subject: string;
-  from: string;
-  date: string;
-}
-
-interface ReaderActionPayload {
-  kind: "reply" | "reply-all" | "forward";
-  account: string;
-  to: string;
-  subject: string;
-  body: string;
-  folder?: string;
-  uid?: number;
-}
-
-function initReaderWindowChrome(): void {
-  const win = getCurrentWindow();
-  initWindowDrag(win);
-  addResizeHandles(win, 620, 460);
-  document.getElementById("win-min")?.addEventListener("click", () => void win.minimize());
-  document.getElementById("win-max")?.addEventListener("click", () => void win.toggleMaximize());
-  document.getElementById("win-close")?.addEventListener("click", () => void win.close());
-}
-
-let readerList: MessageHeader[] = [];
-let readerIndex = -1;
-let readerFolders: FolderInfo[] = [];
-let readerAccounts: AccountView[] = [];
 
 async function initReaderWindow(): Promise<void> {
-  document.body.classList.add("reader-window", "reading-focus");
-  initReaderWindowChrome();
-  const raw = new URLSearchParams(location.search).get("d");
-  if (!raw) return;
-  let p: ReaderPayload;
-  try {
-    p = JSON.parse(raw) as ReaderPayload;
-  } catch {
-    return;
-  }
-  currentFolder = p.folder;
-  activeAccountId = p.account;
-  imagesBtn?.addEventListener("click", () => {
-    if (currentBody?.html && bodyFrame) {
-      bodyFrame.srcdoc = wrapHtml(currentBody.html, true);
-      imagesBtn.classList.add("hidden");
-    }
-  });
-  try {
-    readerFolders = await invoke<FolderInfo[]>("get_folders");
-  } catch {
-    readerFolders = [];
-  }
-  try {
-    readerAccounts = await invoke<AccountView[]>("get_accounts");
-  } catch {
-    readerAccounts = [];
-  }
-  try {
-    const cache = await invoke<FolderCache>("load_folder", { folder: p.folder });
-    readerList = cache.messages
-      .slice()
-      .sort((a, b) => messageTime(b) - messageTime(a));
-  } catch {
-    readerList = [];
-  }
-  readerIndex = readerList.findIndex((m) => m.uid === p.uid);
-  buildReaderActions();
-  initReaderGeometry();
-  // TASK-094: окно переиспользуется — другое письмо приходит событием.
-  void listen<ReaderPayload>("reader-show", (e) => {
-    const payload = e.payload;
-    if (!payload) return;
-    void (async () => {
-      if (payload.account) activeAccountId = payload.account;
-      if (payload.folder !== currentFolder) {
-        currentFolder = payload.folder;
-        try {
-          const cache = await invoke<FolderCache>("load_folder", { folder: payload.folder });
-          readerList = cache.messages.slice().sort((a, b) => messageTime(b) - messageTime(a));
-        } catch {
-          readerList = [];
-        }
-      }
-      const known = readerList.find((x) => x.uid === payload.uid);
-      const m: MessageHeader = known ?? {
-        uid: payload.uid,
-        seq: 0,
-        from: payload.from,
-        subject: payload.subject,
-        date: payload.date,
-        seen: true,
-        flagged: false,
-        to: "",
-        cc: "",
-      };
-      await readerShow(m);
-    })();
-  });
-  const initial =
-    readerList.find((m) => m.uid === p.uid) ??
-    ({
-      uid: p.uid,
-      seq: 0,
-      from: p.from,
-      subject: p.subject,
-      date: p.date,
-      seen: true,
-      flagged: false,
-    } as MessageHeader);
-  await readerShow(initial);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      const more = document.getElementById("reader-more");
-      if (more && !more.classList.contains("hidden")) {
-        more.classList.add("hidden");
-        return;
-      }
-      void getCurrentWindow().close();
-    }
-    if ((e.altKey || e.ctrlKey) && e.key === "ArrowDown") void readerNav(1);
-    if ((e.altKey || e.ctrlKey) && e.key === "ArrowUp") void readerNav(-1);
-  });
-}
-
-function updateReaderNav(): void {
-  const pos = document.getElementById("reader-pos");
-  const prev = document.getElementById("reader-prev") as HTMLButtonElement | null;
-  const next = document.getElementById("reader-next") as HTMLButtonElement | null;
-  const total = readerList.length;
-  if (pos) {
-    if (total > 0 && readerIndex >= 0) {
-      pos.textContent = `${readerIndex + 1} из ${total}`;
-      pos.classList.remove("hidden");
-    } else {
-      pos.textContent = "";
-      pos.classList.add("hidden");
-    }
-  }
-  if (prev) prev.disabled = total === 0 || readerIndex <= 0;
-  if (next) next.disabled = total === 0 || readerIndex < 0 || readerIndex >= total - 1;
-}
-
-async function readerShow(m: MessageHeader): Promise<void> {
-  currentMessage = m;
-  readerIndex = readerList.findIndex((x) => x.uid === m.uid);
-  renderSender(m.from);
-  if (dSubject) dSubject.textContent = m.subject;
-  if (dDate) dDate.textContent = fullDate(m.date);
-  document.title = `POS Mail — ${m.subject}`;
-  const barName = document.querySelector<HTMLElement>("#titlebar .appname");
-  if (barName) barName.textContent = `POS Mail — ${m.subject}`.slice(0, 80);
-  details?.classList.remove("hidden");
-  messageEmpty?.classList.add("hidden");
-  updateReaderNav();
-  void ensureRecipients(m);
-  await loadBody(m.uid);
-}
-
-async function readerNav(delta: number): Promise<void> {
-  if (readerList.length === 0) return;
-  const next = Math.max(0, Math.min(readerList.length - 1, readerIndex + delta));
-  if (next === readerIndex) return;
-  await readerShow(readerList[next]);
-}
-
-function readerTargetFolder(patterns: string[]): string | null {
-  const prefix = `${activeAccountId}::`;
-  for (const f of readerFolders) {
-    if (!f.name.startsWith(prefix)) continue;
-    const label = folderDisplay(splitFolderKey(f.name).name).toLowerCase();
-    if (patterns.some((p) => label.startsWith(p))) return f.name;
-  }
-  return null;
-}
-
-async function readerMove(kind: "trash" | "spam"): Promise<void> {
-  if (!currentMessage) return;
-  const target =
-    kind === "trash"
-      ? readerTargetFolder(["удал", "корзин", "trash", "deleted"])
-      : readerTargetFolder(["спам", "junk", "spam"]);
-  if (!target) {
-    showToast(kind === "trash" ? "Папка «Удалённые» не найдена" : "Папка «Спам» не найдена");
-    return;
-  }
-  const uid = currentMessage.uid;
-  try {
-    await invoke("move_messages", { folder: currentFolder, uids: [uid], target });
-    showToast(kind === "trash" ? "Письмо в корзине" : "Письмо в спаме");
-    readerList = readerList.filter((m) => m.uid !== uid);
-    if (readerList.length === 0) {
-      await getCurrentWindow().close();
-      return;
-    }
-    await readerShow(readerList[Math.min(readerIndex, readerList.length - 1)]);
-  } catch (err) {
-    showToast(`Не получилось: ${String(err)}`);
-  }
-}
-
-async function readerMarkUnread(): Promise<void> {
-  if (!currentMessage) return;
-  try {
-    await invoke("mark_messages_seen", {
-      folder: currentFolder,
-      uids: [currentMessage.uid],
-      seen: false,
-    });
-    showToast("Помечено непрочитанным");
-  } catch (err) {
-    showToast(`Не получилось: ${String(err)}`);
-  }
-}
-
-/** Сохраняет текущее письмо как .eml в «Загрузки» (TASK-088). */
-async function saveEmlCurrent(): Promise<void> {
-  if (!currentMessage) return;
-  try {
-    const path = await invoke<string>("save_message_eml", {
-      folder: currentFolder,
-      uid: currentMessage.uid,
-      subject: currentMessage.subject,
-    });
-    showToast(`Сохранено: ${path}`);
-  } catch (err) {
-    showToast(`Не удалось сохранить: ${String(err)}`);
-  }
-}
-
-function buildReaderActions(): void {
-  if (document.getElementById("reader-actions")) return;
-  const detailsEl = document.getElementById("message-details");
-  if (!detailsEl) return;
-  const bar = document.createElement("div");
-  bar.id = "reader-actions";
-  bar.className = "reader-actions";
-
-  const svg = (inner: string): string =>
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
-
-  const mk = (
-    label: string,
-    title: string,
-    fn: () => void,
-    opts?: { cls?: string; id?: string; icon?: string },
-  ): HTMLButtonElement => {
-    const b = document.createElement("button");
-    b.type = "button";
-    if (opts?.id) b.id = opts.id;
-    b.title = title;
-    if (opts?.cls) b.className = opts.cls;
-    if (opts?.icon) {
-      b.innerHTML = svg(opts.icon);
-      if (label) {
-        const span = document.createElement("span");
-        span.textContent = label;
-        b.append(span);
-      }
-    } else {
-      b.textContent = label;
-    }
-    b.addEventListener("click", fn);
-    return b;
-  };
-
-  const sep = (): HTMLSpanElement => {
-    const s = document.createElement("span");
-    s.className = "ra-sep";
-    s.setAttribute("aria-hidden", "true");
-    return s;
-  };
-
-  // Навигация по списку писем со счётчиком
-  const navGroup = document.createElement("div");
-  navGroup.className = "ra-group ra-nav-group";
-  const prevBtn = mk("", "Предыдущее письмо (Alt+↑)", () => void readerNav(-1), {
-    id: "reader-prev",
-    cls: "reader-nav",
-    icon: `<path d="m15 18-6-6 6-6"/>`,
-  });
-  const posEl = document.createElement("span");
-  posEl.id = "reader-pos";
-  posEl.className = "ra-pos hidden";
-  const nextBtn = mk("", "Следующее письмо (Alt+↓)", () => void readerNav(1), {
-    id: "reader-next",
-    cls: "reader-nav",
-    icon: `<path d="m9 18 6-6-6-6"/>`,
-  });
-  navGroup.append(prevBtn, posEl, nextBtn);
-
-  // Основные действия ответа
-  const replyGroup = document.createElement("div");
-  replyGroup.className = "ra-group";
-  replyGroup.append(
-    mk("Ответить", "Ответить", () => void readerCompose("reply"), {
-      cls: "primary",
-      icon: `<path d="M9 14 4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 6 6v2"/>`,
-    }),
-    mk("Всем", "Ответить всем", () => void readerComposeAll(), {
-      icon: `<path d="m7 14-5-5 5-5"/><path d="m12 14-5-5 5-5"/><path d="M12 9h5a5 5 0 0 1 5 5v2"/>`,
-    }),
-    mk("Переслать", "Переслать", () => void readerCompose("forward"), {
-      icon: `<path d="m15 14 5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0-6 6v2"/>`,
-    }),
-  );
-
-  // Организация и удаление
-  const manageGroup = document.createElement("div");
-  manageGroup.className = "ra-group";
-  const pick = document.createElement("select");
-  pick.id = "reader-move-select";
-  pick.title = "Перенести в папку";
-  const opt0 = document.createElement("option");
-  opt0.value = "";
-  opt0.textContent = "В папку…";
-  pick.append(opt0);
-  for (const f of readerFolders) {
-    if (!f.name.startsWith(`${activeAccountId}::`) || f.name === currentFolder) continue;
-    const o = document.createElement("option");
-    o.value = f.name;
-    o.textContent = folderDisplay(splitFolderKey(f.name).name);
-    pick.append(o);
-  }
-  pick.addEventListener("change", () => {
-    const target = pick.value;
-    pick.value = "";
-    if (!target || !currentMessage) return;
-    const uid = currentMessage.uid;
-    void invoke("move_messages", { folder: currentFolder, uids: [uid], target })
-      .then(async () => {
-        showToast("Письмо перенесено");
-        readerList = readerList.filter((m) => m.uid !== uid);
-        if (readerList.length === 0) {
-          await getCurrentWindow().close();
-          return;
-        }
-        await readerShow(readerList[Math.min(readerIndex, readerList.length - 1)]);
-      })
-      .catch((err) => showToast(`Не получилось: ${String(err)}`));
-  });
-  manageGroup.append(
-    pick,
-    mk("Непрочитано", "Пометить непрочитанным", () => void readerMarkUnread(), {
-      icon: `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>`,
-    }),
-    mk("Спам", "В спам", () => void readerMove("spam"), {
-      cls: "ra-danger",
-      icon: `<path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="M12 8v4M12 16h.01"/>`,
-    }),
-    mk("В корзину", "Удалить в корзину", () => void readerMove("trash"), {
-      cls: "ra-danger",
-      icon: `<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>`,
-    }),
-  );
-
-  // Правое меню второстепенных действий («⋯»)
-  const rightGroup = document.createElement("div");
-  rightGroup.className = "ra-right";
-  const moreWrap = document.createElement("div");
-  moreWrap.id = "reader-more-wrap";
-  moreWrap.className = "msg-more-wrap";
-  const moreBtn = document.createElement("button");
-  moreBtn.id = "reader-more-btn";
-  moreBtn.type = "button";
-  moreBtn.className = "msg-more-btn ra-more-btn";
-  moreBtn.title = "Ещё действия";
-  moreBtn.setAttribute("aria-haspopup", "menu");
-  moreBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
-  const moreMenu = document.createElement("div");
-  moreMenu.id = "reader-more";
-  moreMenu.className = "msg-more hidden";
-  moreMenu.setAttribute("role", "menu");
-  const printItem = mk("Печать письма", "Печать письма", () => {
-    moreMenu.classList.add("hidden");
-    window.print();
-  });
-  const emlItem = mk("Скачать .eml", "Сохранить письмо как .eml в «Загрузки»", () => {
-    moreMenu.classList.add("hidden");
-    void saveEmlCurrent();
-  });
-  moreMenu.append(printItem, emlItem);
-  moreBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    moreMenu.classList.toggle("hidden");
-  });
-  document.addEventListener("click", (e) => {
-    if (!moreWrap.contains(e.target as Node)) moreMenu.classList.add("hidden");
-  });
-  moreWrap.append(moreBtn, moreMenu);
-  rightGroup.append(moreWrap);
-
-  bar.append(navGroup, sep(), replyGroup, sep(), manageGroup, rightGroup);
-  detailsEl.before(bar);
-  updateReaderNav();
-}
-
-function initReaderGeometry(): void {
-  const win = getCurrentWindow();
-  const save = async (): Promise<void> => {
-    try {
-      const size = await win.innerSize();
-      localStorage.setItem("soroka.readerGeom", JSON.stringify({ w: size.width, h: size.height }));
-    } catch {
-      /* размер не сохранился */
-    }
-  };
-  void win.onResized(() => void save());
-}
-
-async function readerComposeAll(): Promise<void> {
-  if (!currentMessage) return;
-  const self = (readerAccounts.find((a) => a.id === activeAccountId)?.email ?? "").toLowerCase();
-  const list: string[] = [];
-  const push = (addr: string): void => {
-    const e = addr.trim().toLowerCase();
-    if (!e.includes("@") || e === self || list.includes(e)) return;
-    list.push(e);
-  };
-  push(extractAddress(currentMessage.from));
-  try {
-    const [origTo, origCc] = await invoke<[string, string]>("message_recipients", {
-      folder: currentFolder,
-      uid: currentMessage.uid,
-    });
-    for (const a of `${origTo}, ${origCc}`.split(",")) push(a);
-  } catch {
-    /* только отправитель */
-  }
-  const payload: ReaderActionPayload = {
-    kind: "reply-all",
-    account: activeAccountId,
-    folder: currentFolder,
-    uid: currentMessage.uid,
-    to: list.join(", "),
-    subject: prefixedSubject(currentMessage.subject, "Re"),
-    body: quotedOriginal(),
-  };
-  void emitTo("main", "reader-action", payload).finally(() => {
-    void getCurrentWindow().close();
-  });
-}
-
-function readerCompose(kind: "reply" | "forward"): void {
-  if (!currentMessage) return;
-  const payload: ReaderActionPayload = {
-    kind,
-    account: activeAccountId,
-    folder: currentFolder,
-    uid: currentMessage.uid,
-    to: kind === "reply" ? extractAddress(currentMessage.from) : "",
-    subject: prefixedSubject(currentMessage.subject, kind === "reply" ? "Re" : "Fwd"),
-    body: quotedOriginal(),
-  };
-  void emitTo("main", "reader-action", payload).finally(() => {
-    void getCurrentWindow().close();
-  });
+  await initDetachedReaderWindow(createReaderWindowDeps());
 }
 
 const readingBackBtn = document.getElementById("reading-back");
@@ -9422,14 +8978,16 @@ window.addEventListener("DOMContentLoaded", () => {
     if (p.account) activeAccountId = p.account;
     const title =
       p.kind === "forward" ? "Пересылка" : p.kind === "reply-all" ? "Ответ всем" : "Ответ";
+    const origSubject = p.origSubject ?? p.subject.replace(/^(Re|Fwd):s*/i, "");
+    const origFrom = p.origFrom ?? (p.kind === "reply" ? p.to : "");
     openCompose({
       title,
       to: p.to,
       subject: p.subject,
       body: p.body,
       reply:
-        p.folder && p.uid && currentMessage
-          ? { folder: p.folder, uid: p.uid, subject: currentMessage.subject, from: currentMessage.from }
+        p.kind !== "forward" && p.folder && p.uid
+          ? { folder: p.folder, uid: p.uid, subject: origSubject, from: origFrom }
           : undefined,
     });
     void getCurrentWindow().setFocus();
