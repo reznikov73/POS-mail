@@ -4,6 +4,19 @@ import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import {
+  CONTACTS_COL_LIMITS,
+  LAYOUT_DEFAULTS,
+  LAYOUT_PANEL_LIST,
+  clamp,
+  computeSplitWeights,
+  fitContactColsToWidth,
+  sanitizeCol,
+  sanitizeLayoutState,
+  sanitizeWeight,
+  type LayoutPanelId,
+  type LayoutState,
+} from "./layout-math.ts";
 
 interface AppInfo { name: string; version: string; git_hash: string; }
 interface PingResult { ok: boolean; time: number; }
@@ -2727,9 +2740,8 @@ function prefixedSubject(subject: string, prefix: string): string {
 }
 
 function htmlToText(html: string): string {
-  const div = document.createElement("div");
-  div.innerHTML = html;
-  return div.textContent ?? "";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return doc.body.textContent ?? "";
 }
 
 function quotedOriginal(): string {
@@ -4037,26 +4049,11 @@ function fullDate(date: string): string {
   return `${RU_DAYS[d.getDay()]}, ${d.getDate()} ${RU_MONTHS_FULL[d.getMonth()]} ${d.getFullYear()}, ${hh}:${mm}`;
 }
 
-type LayoutPanelId = "folders" | "list" | "reading";
-
-interface LayoutState {
-  rows: LayoutPanelId[][];
-  weights: Record<LayoutPanelId, number>;
-  rowWeights: number[];
-  collapsed: Record<LayoutPanelId, boolean>;
-}
-
 type LayoutDropTarget =
   | { kind: "in-row"; row: number; index: number }
   | { kind: "new-row"; index: number };
 
-const LAYOUT_DEFAULTS: LayoutState = {
-  rows: [["folders", "list", "reading"]],
-  // Дефолт согласован с пользователем (окт 2026): [Папки|Письма|Письмо], узкие папки, широкое письмо.
-  weights: { folders: 0.2827, list: 1.2443, reading: 2.023 },
-  rowWeights: [1],
-  collapsed: { folders: false, list: false, reading: false },
-};
+let syncLayoutMinWidthsHook: (() => void) | null = null;
 
 /** Свободная компоновка панелей: ряды, перетаскивание, сворачивание, хранение (TASK-012). */
 function initLayout(): void {
@@ -4071,30 +4068,20 @@ function initLayout(): void {
     list: listEl,
     reading: readingEl,
   };
-  const PANEL_LIST: LayoutPanelId[] = ["folders", "list", "reading"];
+  const PANEL_LIST: readonly LayoutPanelId[] = LAYOUT_PANEL_LIST;
 
   const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+  const panelMinPx = (el: HTMLElement): number => {
+    const cssMin = parseFloat(getComputedStyle(el).minWidth);
+    return Math.max(110, Number.isFinite(cssMin) ? cssMin : 0);
+  };
 
   function loadState(): LayoutState {
     try {
       const raw = localStorage.getItem("soroka.layout2");
       if (!raw) return clone(LAYOUT_DEFAULTS);
-      const s = JSON.parse(raw) as Partial<LayoutState>;
-      const rows = s.rows;
-      const ok =
-        Array.isArray(rows) &&
-        rows.length >= 1 &&
-        rows.every((r) => Array.isArray(r) && r.length >= 1) &&
-        rows.flat().length === 3 &&
-        new Set(rows.flat()).size === 3 &&
-        rows.flat().every((p) => PANEL_LIST.includes(p));
-      if (!ok) return clone(LAYOUT_DEFAULTS);
-      return {
-        rows: rows as LayoutPanelId[][],
-        weights: { ...LAYOUT_DEFAULTS.weights, ...(s.weights ?? {}) },
-        rowWeights: (rows as LayoutPanelId[][]).map((_, i) => s.rowWeights?.[i] || 1),
-        collapsed: { ...LAYOUT_DEFAULTS.collapsed, ...(s.collapsed ?? {}) },
-      };
+      return sanitizeLayoutState(JSON.parse(raw)) ?? clone(LAYOUT_DEFAULTS);
     } catch {
       return clone(LAYOUT_DEFAULTS);
     }
@@ -4111,6 +4098,33 @@ function initLayout(): void {
   const rowElAt = (i: number): HTMLElement | null =>
     app.querySelector<HTMLElement>(`.pane-row[data-row="${i}"]`);
 
+  const isRowCollapsed = (ri: number): boolean => {
+    const row = state.rows[ri];
+    if (!row || row.length !== 1) return false;
+    return row.every((pid) => state.collapsed[pid]);
+  };
+
+  const isSplitDisabled = (dir: "v" | "h", ri: number, si: number): boolean => {
+    if (dir === "v") {
+      const a = state.rows[ri]?.[si];
+      const b = state.rows[ri]?.[si + 1];
+      return !a || !b || state.collapsed[a] || state.collapsed[b];
+    }
+    return isRowCollapsed(ri) || isRowCollapsed(ri + 1);
+  };
+
+  const syncSplitters = (): void => {
+    app.querySelectorAll<HTMLElement>(".splitter").forEach((sp) => {
+      const dir = sp.dataset.dir === "h" ? "h" : "v";
+      const ri = Number(sp.dataset.row);
+      const si = Number(sp.dataset.idx);
+      const disabled = isSplitDisabled(dir, ri, si);
+      sp.classList.toggle("disabled", disabled);
+      sp.setAttribute("aria-disabled", disabled ? "true" : "false");
+      sp.tabIndex = disabled ? -1 : 0;
+    });
+  };
+
   const applyAll = (): void => {
     state.rows.forEach((row, ri) => {
       const r = rowElAt(ri);
@@ -4123,7 +4137,7 @@ function initLayout(): void {
         r.style.flexShrink = "0";
         r.style.flexBasis = "36px";
       } else {
-        r.style.flexGrow = String(state.rowWeights[ri] ?? 1);
+        r.style.flexGrow = String(sanitizeWeight(state.rowWeights[ri], 1));
         r.style.flexShrink = "1";
         r.style.flexBasis = "0px";
       }
@@ -4141,12 +4155,13 @@ function initLayout(): void {
           el.style.flexShrink = "0";
           el.style.flexBasis = "46px";
         } else {
-          el.style.flexGrow = String(state.weights[pid] ?? 1);
+          el.style.flexGrow = String(sanitizeWeight(state.weights[pid], LAYOUT_DEFAULTS.weights[pid]));
           el.style.flexShrink = "1";
           el.style.flexBasis = "0px";
         }
       });
     });
+    syncSplitters();
   };
 
   const renderStructure = (): void => {
@@ -4154,12 +4169,26 @@ function initLayout(): void {
     const folderListEl = document.getElementById("folder-list");
     const scrollFolders = folderListEl?.scrollTop ?? 0;
     const keepSrcdoc = bodyFrame && !bodyFrame.classList.contains("hidden") ? bodyFrame.srcdoc : null;
+    let keepFrameScrollY = 0;
+    if (keepSrcdoc !== null && bodyFrame) {
+      try {
+        keepFrameScrollY = bodyFrame.contentWindow?.scrollY ?? 0;
+      } catch {
+        keepFrameScrollY = 0;
+      }
+    }
 
     while (app.firstChild) app.removeChild(app.firstChild);
     state.rows.forEach((row, ri) => {
       if (ri > 0) {
         const sh = document.createElement("div");
         sh.className = "splitter splitter-h";
+        sh.dataset.dir = "h";
+        sh.dataset.row = String(ri - 1);
+        sh.dataset.idx = "0";
+        sh.setAttribute("role", "separator");
+        sh.setAttribute("aria-orientation", "horizontal");
+        sh.setAttribute("aria-label", "Изменить высоту рядов");
         bindSplitH(sh, ri - 1);
         app.appendChild(sh);
       }
@@ -4170,6 +4199,12 @@ function initLayout(): void {
         if (pi > 0) {
           const sv = document.createElement("div");
           sv.className = "splitter splitter-v";
+          sv.dataset.dir = "v";
+          sv.dataset.row = String(ri);
+          sv.dataset.idx = String(pi - 1);
+          sv.setAttribute("role", "separator");
+          sv.setAttribute("aria-orientation", "vertical");
+          sv.setAttribute("aria-label", "Изменить ширину панелей");
           bindSplitV(sv, ri, pi - 1);
           rowEl.appendChild(sv);
         }
@@ -4179,14 +4214,40 @@ function initLayout(): void {
     });
     app.appendChild(ind);
     applyAll();
-    if (keepSrcdoc !== null && bodyFrame) bodyFrame.srcdoc = keepSrcdoc;
+    if (keepSrcdoc !== null && bodyFrame) {
+      if (keepFrameScrollY > 0) {
+        bodyFrame.addEventListener(
+          "load",
+          () => {
+            try {
+              bodyFrame.contentWindow?.scrollTo(0, keepFrameScrollY);
+            } catch {
+              /* sandboxed iframe */
+            }
+          },
+          { once: true },
+        );
+      }
+      bodyFrame.srcdoc = keepSrcdoc;
+    }
     if (messagesList) messagesList.scrollTop = scrollMsgs;
     if (folderListEl) folderListEl.scrollTop = scrollFolders;
   };
 
-  const dragSplit = (ev: PointerEvent, dir: "v" | "h", ri: number, si: number): void => {
+  const getSplitMetrics = (dir: "v" | "h", ri: number, si: number): {
+    elA: HTMLElement;
+    elB: HTMLElement;
+    aId: LayoutPanelId | null;
+    bId: LayoutPanelId | null;
+    sumW: number;
+    sumPx: number;
+    startPx: number;
+    minA: number;
+    minB: number;
+  } | null => {
+    if (isSplitDisabled(dir, ri, si)) return null;
     const rowA = rowElAt(ri);
-    if (!rowA) return;
+    if (!rowA) return null;
     let elA: HTMLElement;
     let elB: HTMLElement;
     let sumW: number;
@@ -4195,76 +4256,169 @@ function initLayout(): void {
     if (dir === "v") {
       const a = state.rows[ri]?.[si];
       const b = state.rows[ri]?.[si + 1];
-      if (!a || !b) return;
+      if (!a || !b) return null;
       elA = els[a];
       elB = els[b];
       aId = a;
       bId = b;
-      sumW = (state.weights[a] ?? 1) + (state.weights[b] ?? 1);
+      sumW = sanitizeWeight(state.weights[a], LAYOUT_DEFAULTS.weights[a]) +
+        sanitizeWeight(state.weights[b], LAYOUT_DEFAULTS.weights[b]);
     } else {
       const rowB = rowElAt(ri + 1);
-      if (!rowB) return;
+      if (!rowB) return null;
       elA = rowA;
       elB = rowB;
-      sumW = (state.rowWeights[ri] ?? 1) + (state.rowWeights[ri + 1] ?? 1);
+      sumW = sanitizeWeight(state.rowWeights[ri], 1) + sanitizeWeight(state.rowWeights[ri + 1], 1);
     }
     const rectA = elA.getBoundingClientRect();
     const rectB = elB.getBoundingClientRect();
     const sumPx = dir === "v" ? rectA.width + rectB.width : rectA.height + rectB.height;
     const startPx = dir === "v" ? rectA.width : rectA.height;
+    if (!Number.isFinite(sumPx) || sumPx <= 0 || !Number.isFinite(sumW) || sumW <= 0) return null;
+    const minA = dir === "v" ? panelMinPx(elA) : 90;
+    const minB = dir === "v" ? panelMinPx(elB) : 90;
+    return { elA, elB, aId, bId, sumW, sumPx, startPx, minA, minB };
+  };
+
+  const applySplitPixels = (
+    m: NonNullable<ReturnType<typeof getSplitMetrics>>,
+    dir: "v" | "h",
+    ri: number,
+    targetPx: number,
+    paintOnly = false,
+  ): void => {
+    const res = computeSplitWeights({
+      sumW: m.sumW,
+      sumPx: m.sumPx,
+      targetPx,
+      minA: m.minA,
+      minB: m.minB,
+    });
+    if (!res) return;
+    if (dir === "v" && m.aId && m.bId) {
+      state.weights[m.aId] = res.wa;
+      state.weights[m.bId] = res.wb;
+    } else if (dir === "h") {
+      state.rowWeights[ri] = res.wa;
+      state.rowWeights[ri + 1] = res.wb;
+    }
+    if (paintOnly) {
+      m.elA.style.flexGrow = String(res.wa);
+      m.elB.style.flexGrow = String(res.wb);
+    } else {
+      applyAll();
+    }
+  };
+
+  const dragSplit = (handle: HTMLElement, ev: PointerEvent, dir: "v" | "h", ri: number, si: number): void => {
+    if (ev.button !== 0) return;
+    const m = getSplitMetrics(dir, ri, si);
+    if (!m) return;
+    const pointerId = ev.pointerId;
     const startX = ev.clientX;
     const startY = ev.clientY;
+    let latestD = 0;
+    let raf = 0;
+    let stopped = false;
+
+    try {
+      handle.setPointerCapture(pointerId);
+    } catch {
+      /* capture может быть недоступен */
+    }
+    handle.classList.add("dragging");
     app.classList.add("dragging");
     document.body.classList.add(dir === "v" ? "col-resize" : "row-resize");
-    const move = (e: PointerEvent): void => {
-      const d = dir === "v" ? e.clientX - startX : e.clientY - startY;
-      const pa = Math.max(110, Math.min(sumPx - 110, startPx + d));
-      const wa = (sumW * pa) / sumPx;
-      if (dir === "v" && aId && bId) {
-        state.weights[aId] = wa;
-        state.weights[bId] = sumW - wa;
-      } else if (dir === "h") {
-        state.rowWeights[ri] = wa;
-        state.rowWeights[ri + 1] = sumW - wa;
-      }
-      applyAll();
+
+    const paint = (): void => {
+      raf = 0;
+      applySplitPixels(m, dir, ri, m.startPx + latestD, true);
     };
-    const up = (): void => {
+
+    const move = (e: PointerEvent): void => {
+      if (stopped || e.pointerId !== pointerId) return;
+      latestD = dir === "v" ? e.clientX - startX : e.clientY - startY;
+      if (!raf) raf = window.requestAnimationFrame(paint);
+    };
+
+    const up = (e?: PointerEvent): void => {
+      if (stopped) return;
+      if (e && e.type !== "blur" && e.pointerId !== pointerId) return;
+      stopped = true;
+      if (raf) {
+        window.cancelAnimationFrame(raf);
+        paint();
+      }
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      handle.removeEventListener("lostpointercapture", up);
+      window.removeEventListener("blur", onBlur);
+      try {
+        if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+      } catch {
+        /* capture уже снят */
+      }
+      handle.classList.remove("dragging");
       app.classList.remove("dragging");
       document.body.classList.remove("col-resize", "row-resize");
+      applyAll();
       save();
     };
+    const onBlur = (): void => up();
+
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+    handle.addEventListener("lostpointercapture", up);
+    window.addEventListener("blur", onBlur);
   };
 
   function bindSplitV(sv: HTMLElement, ri: number, si: number): void {
     sv.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 || isSplitDisabled("v", ri, si)) return;
       ev.preventDefault();
-      dragSplit(ev, "v", ri, si);
+      dragSplit(sv, ev, "v", ri, si);
     });
     sv.addEventListener("dblclick", () => {
-      const a = state.rows[ri]?.[si];
-      const b = state.rows[ri]?.[si + 1];
-      if (!a || !b) return;
-      state.weights[a] = LAYOUT_DEFAULTS.weights[a];
-      state.weights[b] = LAYOUT_DEFAULTS.weights[b];
-      applyAll();
+      const m = getSplitMetrics("v", ri, si);
+      if (!m || !m.aId || !m.bId) return;
+      const defA = LAYOUT_DEFAULTS.weights[m.aId];
+      const defB = LAYOUT_DEFAULTS.weights[m.bId];
+      const targetPx = (m.sumPx * defA) / (defA + defB);
+      applySplitPixels(m, "v", ri, targetPx);
+      save();
+    });
+    sv.addEventListener("keydown", (ev) => {
+      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+      const m = getSplitMetrics("v", ri, si);
+      if (!m) return;
+      ev.preventDefault();
+      const step = (ev.shiftKey ? 48 : 16) * (ev.key === "ArrowLeft" ? -1 : 1);
+      applySplitPixels(m, "v", ri, m.startPx + step);
       save();
     });
   }
 
   function bindSplitH(sh: HTMLElement, ri: number): void {
     sh.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 || isSplitDisabled("h", ri, 0)) return;
       ev.preventDefault();
-      dragSplit(ev, "h", ri, 0);
+      dragSplit(sh, ev, "h", ri, 0);
     });
     sh.addEventListener("dblclick", () => {
-      state.rowWeights[ri] = 1;
-      state.rowWeights[ri + 1] = 1;
-      applyAll();
+      const m = getSplitMetrics("h", ri, 0);
+      if (!m) return;
+      applySplitPixels(m, "h", ri, m.sumPx / 2);
+      save();
+    });
+    sh.addEventListener("keydown", (ev) => {
+      if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+      const m = getSplitMetrics("h", ri, 0);
+      if (!m) return;
+      ev.preventDefault();
+      const step = (ev.shiftKey ? 48 : 16) * (ev.key === "ArrowUp" ? -1 : 1);
+      applySplitPixels(m, "h", ri, m.startPx + step);
       save();
     });
   }
@@ -4405,11 +4559,19 @@ function initLayout(): void {
 
   function startPanelDrag(pid: LayoutPanelId, ev: PointerEvent): void {
     const el = els[pid];
+    const pointerId = ev.pointerId;
     const startX = ev.clientX;
     const startY = ev.clientY;
     let active = false;
+    let stopped = false;
     let target: LayoutDropTarget | null = null;
+    try {
+      el.setPointerCapture(pointerId);
+    } catch {
+      /* capture может быть недоступен */
+    }
     const move = (e: PointerEvent): void => {
+      if (stopped || e.pointerId !== pointerId) return;
       if (!active) {
         if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) < 6) return;
         active = true;
@@ -4420,9 +4582,20 @@ function initLayout(): void {
       target = computeDrop(pid, e.clientX, e.clientY);
       showIndicator(pid, target);
     };
-    const up = (): void => {
+    const up = (e?: PointerEvent): void => {
+      if (stopped) return;
+      if (e && e.type !== "blur" && e.pointerId !== pointerId) return;
+      stopped = true;
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      el.removeEventListener("lostpointercapture", up);
+      window.removeEventListener("blur", onBlur);
+      try {
+        if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+      } catch {
+        /* capture уже снят */
+      }
       if (active && target) {
         applyDrop(pid, target);
         renderStructure();
@@ -4433,8 +4606,12 @@ function initLayout(): void {
       document.body.classList.remove("dragging-panel");
       ind.classList.add("hidden");
     };
+    const onBlur = (): void => up();
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
+    window.addEventListener("blur", onBlur);
   }
 
   function bindPanelDrag(): void {
@@ -4488,15 +4665,7 @@ function initLayout(): void {
       try {
         const raw = localStorage.getItem(MY_KEY);
         if (!raw) return null;
-        const s = JSON.parse(raw) as LayoutState;
-        const ok =
-          Array.isArray(s.rows) &&
-          s.rows.length >= 1 &&
-          s.rows.every((r) => Array.isArray(r) && r.length >= 1) &&
-          s.rows.flat().length === 3 &&
-          new Set(s.rows.flat()).size === 3 &&
-          s.rows.flat().every((p) => PANEL_LIST.includes(p));
-        return ok ? s : null;
+        return sanitizeLayoutState(JSON.parse(raw));
       } catch {
         return null;
       }
@@ -4568,6 +4737,29 @@ function initLayout(): void {
       showToast("Компоновка сброшена к классической");
     });
   }
+
+  syncLayoutMinWidthsHook = (): void => {
+    let changed = false;
+    state.rows.forEach((row, ri) => {
+      row.forEach((pid, pi) => {
+        if (pi >= row.length - 1) return;
+        const nextPid = row[pi + 1];
+        if (state.collapsed[pid] || state.collapsed[nextPid]) return;
+        const m = getSplitMetrics("v", ri, pi);
+        if (!m || !m.aId || !m.bId) return;
+        const wA = sanitizeWeight(state.weights[m.aId], LAYOUT_DEFAULTS.weights[m.aId]);
+        const unclampedA = (m.sumPx * wA) / m.sumW;
+        if (unclampedA + 0.5 < m.minA) {
+          applySplitPixels(m, "v", ri, m.minA, false);
+          changed = true;
+        } else if (m.sumPx - unclampedA + 0.5 < m.minB) {
+          applySplitPixels(m, "v", ri, m.sumPx - m.minB, false);
+          changed = true;
+        }
+      });
+    });
+    if (changed) save();
+  };
 
   bindToggles();
   bindPanelDrag();
@@ -5921,24 +6113,39 @@ function addResizeHandles(win: ReturnType<typeof getCurrentWindow>, minW = 620, 
     scale: number;
   };
   let st: St | null = null;
+  let activePointerId: number | null = null;
+  let activeHandle: HTMLElement | null = null;
+  let sessionToken = 0;
   let pending: { x: number; y: number; w: number; h: number; moveX: boolean; moveY: boolean } | null =
     null;
   let raf = 0;
+  let timer = 0;
   /** Один кадр в полёте — без этого очередь IPC копится и растёт лаг (TASK-102). */
   let inFlight = false;
   /** Время последнего реального применения размера (TASK-108). */
   let lastFlush = 0;
-  const flush = (): void => {
+  const scheduleFlush = (): void => {
+    if (raf || timer || inFlight || !pending) return;
+    const wait = 30 - (performance.now() - lastFlush);
+    if (wait > 0) {
+      timer = window.setTimeout(() => {
+        timer = 0;
+        if (!raf && !inFlight && pending) raf = window.requestAnimationFrame(() => flush(false));
+      }, wait);
+      return;
+    }
+    raf = window.requestAnimationFrame(() => flush(false));
+  };
+  const flush = (force: boolean): void => {
     raf = 0;
     if (!pending || inFlight) return;
     // TASK-108: не чаще ~30 раз в секунду. При 60+ окно успевало получить
     // больше WM_SIZE, чем WebView2 способен переварить.
-    const now = performance.now();
-    if (now - lastFlush < 30) {
-      if (!raf) raf = window.requestAnimationFrame(flush);
+    if (!force && performance.now() - lastFlush < 30) {
+      scheduleFlush();
       return;
     }
-    lastFlush = now;
+    lastFlush = performance.now();
     const p = pending;
     pending = null;
     inFlight = true;
@@ -5955,9 +6162,37 @@ function addResizeHandles(win: ReturnType<typeof getCurrentWindow>, minW = 620, 
       .catch(() => {})
       .finally(() => {
         inFlight = false;
-        if (pending && !raf) raf = window.requestAnimationFrame(flush);
+        if (pending) scheduleFlush();
       });
   };
+  const stopActive = (e?: PointerEvent): void => {
+    if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
+    if (activePointerId === null && !st && !document.body.classList.contains("resizing")) return;
+    sessionToken += 1;
+    const handle = activeHandle;
+    const pid = activePointerId;
+    activePointerId = null;
+    activeHandle = null;
+    st = null;
+    if (handle && pid !== null) {
+      try {
+        if (handle.hasPointerCapture(pid)) handle.releasePointerCapture(pid);
+      } catch {
+        /* capture уже снят */
+      }
+    }
+    document.body.classList.remove("resizing");
+    if (raf) {
+      window.cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    if (timer) {
+      window.clearTimeout(timer);
+      timer = 0;
+    }
+    if (pending) flush(true);
+  };
+  window.addEventListener("blur", () => stopActive());
   const dirs = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
   for (const dir of dirs) {
     const h = document.createElement("div");
@@ -5965,13 +6200,22 @@ function addResizeHandles(win: ReturnType<typeof getCurrentWindow>, minW = 620, 
     h.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      h.setPointerCapture(e.pointerId);
+      const token = ++sessionToken;
+      activePointerId = e.pointerId;
+      activeHandle = h;
+      st = null;
+      try {
+        h.setPointerCapture(e.pointerId);
+      } catch {
+        /* capture может быть недоступен */
+      }
       document.body.classList.add("resizing");
       void (async () => {
         try {
           const pos = await win.outerPosition();
           const size = await win.innerSize();
           const scale = await win.scaleFactor();
+          if (token !== sessionToken || activePointerId !== e.pointerId) return;
           st = {
             dir,
             pressX: e.screenX,
@@ -5983,12 +6227,12 @@ function addResizeHandles(win: ReturnType<typeof getCurrentWindow>, minW = 620, 
             scale,
           };
         } catch {
-          st = null;
+          if (token === sessionToken) stopActive();
         }
       })();
     });
     h.addEventListener("pointermove", (e) => {
-      if (!st) return;
+      if (!st || e.pointerId !== activePointerId) return;
       const dx = (e.screenX - st.pressX) * st.scale;
       const dy = (e.screenY - st.pressY) * st.scale;
       let { x, y, w, h: hh } = st;
@@ -6020,17 +6264,11 @@ function addResizeHandles(win: ReturnType<typeof getCurrentWindow>, minW = 620, 
         moveX: st.dir.includes("w"),
         moveY: st.dir.includes("n"),
       };
-      if (!raf) raf = window.requestAnimationFrame(flush);
+      scheduleFlush();
     });
-    const stop = (e: PointerEvent): void => {
-      if (h.hasPointerCapture(e.pointerId)) h.releasePointerCapture(e.pointerId);
-      document.body.classList.remove("resizing");
-      st = null;
-      if (raf) window.cancelAnimationFrame(raf);
-      if (pending) flush();
-    };
-    h.addEventListener("pointerup", stop);
-    h.addEventListener("pointercancel", stop);
+    h.addEventListener("pointerup", stopActive);
+    h.addEventListener("pointercancel", stopActive);
+    h.addEventListener("lostpointercapture", stopActive);
     document.body.append(h);
   }
 }
@@ -6633,6 +6871,7 @@ function applyTheme(theme: ThemeName, persist = true): void {
   // TASK-061: цвета категорий зависят от темы — перерисовываем список и разбор.
   if (currentMessages.length > 0) renderMessages();
   if (currentMessage) renderAnalysisCard(analyses.get(currentMessage.uid) ?? null);
+  syncLayoutMinWidthsHook?.();
 }
 
 /* ===== TASK-021: удаление писем и очистка корзины ===== */
@@ -8332,57 +8571,112 @@ async function addCurrentSenderToBook(): Promise<void> {
 function initContactsSplits(): void {
   const shell = document.querySelector<HTMLElement>(".contacts-shell");
   if (!shell) return;
+  const {
+    minLeft: MIN_LEFT,
+    maxLeft: MAX_LEFT,
+    defaultLeft: DEFAULT_LEFT,
+    minRight: MIN_RIGHT,
+    maxRight: MAX_RIGHT,
+    defaultRight: DEFAULT_RIGHT,
+    minCenter: MIN_CENTER,
+    splitsWidth: SPLITS_W,
+  } = CONTACTS_COL_LIMITS;
+
+  let preferredLeft: number = DEFAULT_LEFT;
+  let preferredRight: number = DEFAULT_RIGHT;
   try {
     const saved = JSON.parse(localStorage.getItem("soroka.contactsCols") ?? "null") as
-      | { left: number; right: number }
+      | { left?: unknown; right?: unknown }
       | null;
     if (saved) {
-      shell.style.setProperty("--c-left", `${saved.left}px`);
-      shell.style.setProperty("--c-right", `${saved.right}px`);
+      preferredLeft = sanitizeCol(saved.left, DEFAULT_LEFT, MIN_LEFT, MAX_LEFT);
+      preferredRight = sanitizeCol(saved.right, DEFAULT_RIGHT, MIN_RIGHT, MAX_RIGHT);
     }
   } catch {
     /* приватный режим */
   }
-  const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
+
+  const applyFittedCols = (): void => {
+    const width = shell.getBoundingClientRect().width;
+    const fitted = fitContactColsToWidth(preferredLeft, preferredRight, width);
+    shell.style.setProperty("--c-left", `${fitted.left}px`);
+    shell.style.setProperty("--c-right", `${fitted.right}px`);
+  };
+  applyFittedCols();
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => applyFittedCols());
+    ro.observe(shell);
+  }
+
+  const leftPane = shell.querySelector<HTMLElement>(".contacts-groups-pane");
+  const rightPane = shell.querySelector<HTMLElement>(".contacts-card");
   shell.querySelectorAll<HTMLElement>(".c-split").forEach((handle) => {
-    handle.addEventListener("mousedown", (e) => {
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
       e.preventDefault();
+      const pointerId = e.pointerId;
       const side = handle.dataset.side === "right" ? "right" : "left";
       const startX = e.clientX;
       const computed = getComputedStyle(shell);
-      const left = parseFloat(computed.getPropertyValue("--c-left")) || 150;
-      const right = parseFloat(computed.getPropertyValue("--c-right")) || 232;
+      const left = leftPane?.getBoundingClientRect().width || parseFloat(computed.getPropertyValue("--c-left")) || DEFAULT_LEFT;
+      const right = rightPane?.getBoundingClientRect().width || parseFloat(computed.getPropertyValue("--c-right")) || DEFAULT_RIGHT;
       const shellW = shell.getBoundingClientRect().width;
+      let stopped = false;
+
+      try {
+        handle.setPointerCapture(pointerId);
+      } catch {
+        /* capture может быть недоступен */
+      }
       handle.classList.add("dragging");
-      const move = (ev: MouseEvent): void => {
+      shell.classList.add("c-dragging");
+      document.body.classList.add("col-resize");
+
+      const move = (ev: PointerEvent): void => {
+        if (stopped || ev.pointerId !== pointerId) return;
         const dx = ev.clientX - startX;
         if (side === "left") {
-          shell.style.setProperty(
-            "--c-left",
-            `${clamp(left + dx, 110, Math.min(360, shellW * 0.4))}px`,
-          );
+          const maxLeft = Math.max(MIN_LEFT, Math.min(MAX_LEFT, shellW - right - MIN_CENTER - SPLITS_W));
+          preferredLeft = clamp(left + dx, MIN_LEFT, maxLeft);
+          shell.style.setProperty("--c-left", `${preferredLeft}px`);
         } else {
-          shell.style.setProperty(
-            "--c-right",
-            `${clamp(right - dx, 200, Math.min(460, shellW * 0.5))}px`,
-          );
+          const maxRight = Math.max(MIN_RIGHT, Math.min(MAX_RIGHT, shellW - left - MIN_CENTER - SPLITS_W));
+          preferredRight = clamp(right - dx, MIN_RIGHT, maxRight);
+          shell.style.setProperty("--c-right", `${preferredRight}px`);
         }
       };
-      const up = (): void => {
-        handle.classList.remove("dragging");
-        document.removeEventListener("mousemove", move);
-        document.removeEventListener("mouseup", up);
-        const now = getComputedStyle(shell);
-        const l = parseFloat(now.getPropertyValue("--c-left")) || 150;
-        const r = parseFloat(now.getPropertyValue("--c-right")) || 232;
+      const up = (ev?: PointerEvent): void => {
+        if (stopped) return;
+        if (ev && ev.type !== "blur" && ev.pointerId !== pointerId) return;
+        stopped = true;
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        document.removeEventListener("pointercancel", up);
+        handle.removeEventListener("lostpointercapture", up);
+        window.removeEventListener("blur", onBlur);
         try {
-          localStorage.setItem("soroka.contactsCols", JSON.stringify({ left: l, right: r }));
+          if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+        } catch {
+          /* capture уже снят */
+        }
+        handle.classList.remove("dragging");
+        shell.classList.remove("c-dragging");
+        document.body.classList.remove("col-resize");
+        const now = getComputedStyle(shell);
+        preferredLeft = sanitizeCol(parseFloat(now.getPropertyValue("--c-left")), DEFAULT_LEFT, MIN_LEFT, MAX_LEFT);
+        preferredRight = sanitizeCol(parseFloat(now.getPropertyValue("--c-right")), DEFAULT_RIGHT, MIN_RIGHT, MAX_RIGHT);
+        try {
+          localStorage.setItem("soroka.contactsCols", JSON.stringify({ left: preferredLeft, right: preferredRight }));
         } catch {
           /* приватный режим */
         }
       };
-      document.addEventListener("mousemove", move);
-      document.addEventListener("mouseup", up);
+      const onBlur = (): void => up();
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+      document.addEventListener("pointercancel", up);
+      handle.addEventListener("lostpointercapture", up);
+      window.addEventListener("blur", onBlur);
     });
   });
 }

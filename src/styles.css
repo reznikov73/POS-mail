@@ -157,6 +157,7 @@ body.reader-window .tb-search { display: none; }
   position: relative;
 }
 #app.dragging, #app.dragging * { user-select: none; }
+#app.dragging iframe { pointer-events: none; }
 body.col-resize, body.col-resize * { cursor: col-resize !important; }
 body.row-resize, body.row-resize * { cursor: row-resize !important; }
 body.dragging-panel, body.dragging-panel * { cursor: grabbing !important; }
@@ -172,9 +173,12 @@ body.dragging-panel, body.dragging-panel * { cursor: grabbing !important; }
   transition: flex-grow 0.22s cubic-bezier(0.22, 0.61, 0.36, 1), flex-basis 0.22s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.15s ease;
 }
 #app.dragging .pane, #app.dragging .pane-row { transition: none; }
-.splitter { flex: none; position: relative; border-radius: 4px; }
+.splitter { flex: none; position: relative; border-radius: 4px; touch-action: none; }
+.splitter::before { content: ""; position: absolute; z-index: 2; }
 .splitter-v { width: 6px; cursor: col-resize; }
 .splitter-h { height: 6px; cursor: row-resize; }
+.splitter-v::before { top: 0; bottom: 0; left: -3px; right: -3px; }
+.splitter-h::before { left: 0; right: 0; top: -3px; bottom: -3px; }
 .splitter-v::after, .splitter-h::after {
   content: "";
   position: absolute;
@@ -183,8 +187,13 @@ body.dragging-panel, body.dragging-panel * { cursor: grabbing !important; }
 }
 .splitter-v::after { left: 50%; top: 46%; transform: translate(-50%, -50%); width: 3px; height: 36px; }
 .splitter-h::after { left: 46%; top: 50%; transform: translate(-50%, -50%); width: 36px; height: 3px; }
-.splitter-v:hover, .splitter-h:hover { background: var(--accent-weak); }
-.splitter-v:hover::after, .splitter-h:hover::after { background: var(--accent-line); }
+.splitter-v:hover, .splitter-h:hover,
+.splitter-v.dragging, .splitter-h.dragging,
+.splitter-v:focus-visible, .splitter-h:focus-visible { background: var(--accent-weak); outline: none; }
+.splitter-v:hover::after, .splitter-h:hover::after,
+.splitter-v.dragging::after, .splitter-h.dragging::after,
+.splitter-v:focus-visible::after, .splitter-h:focus-visible::after { background: var(--accent-line); }
+.splitter.disabled { pointer-events: none; cursor: default; opacity: 0.35; }
 #drop-indicator {
   position: absolute;
   z-index: 6;
@@ -2353,8 +2362,10 @@ body.has-unread .appicon img {
   cursor: col-resize;
   background: #eceff4;
   position: relative;
+  touch-action: none;
 }
 .c-split:hover, .c-split.dragging { background: #b9c8e8; }
+.contacts-shell.c-dragging, .contacts-shell.c-dragging * { user-select: none; }
 .c-split::after {
   content: "";
   position: absolute;
@@ -2547,8 +2558,8 @@ body.reader-window #msg-more,
 body.reader-window #ai-summary,
 body.reader-window #translation-card{display:none}
 
-/* TASK-047: панель ящиков не уже 220 px, но разделитель двигается */
-html[data-theme="light"] #folder-tree{min-width:220px}
+/* TASK-047: панель ящиков не уже 220 px (в развёрнутом виде), разделитель учитывает этот минимум */
+html[data-theme="light"] #folder-tree:not(.strip):not(.plate){min-width:220px}
 
 /* ===== TASK-048: панель действий окна письма ===== */
 .reader-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
@@ -2597,15 +2608,32 @@ body.settings-window{background:var(--bg-card)}
 body.settings-window #titlebar{display:flex}
 body.settings-window #titlebar .tb-btns > :not(#win-min):not(#win-max):not(#win-close){display:none}
 body.settings-window #settings-overlay{height:calc(100vh - 40px)}
-body.settings-window .win-resize{position:fixed;z-index:200;background:transparent}
-body.settings-window .rz-n{top:0;left:8px;right:8px;height:5px;cursor:n-resize}
-body.settings-window .rz-s{bottom:0;left:8px;right:8px;height:5px;cursor:s-resize}
-body.settings-window .rz-e{right:0;top:8px;bottom:8px;width:5px;cursor:e-resize}
-body.settings-window .rz-w{left:0;top:8px;bottom:8px;width:5px;cursor:w-resize}
-body.settings-window .rz-ne{top:0;right:0;width:8px;height:8px;cursor:ne-resize}
-body.settings-window .rz-nw{top:0;left:0;width:8px;height:8px;cursor:nw-resize}
-body.settings-window .rz-se{bottom:0;right:0;width:8px;height:8px;cursor:se-resize}
-body.settings-window .rz-sw{bottom:0;left:0;width:8px;height:8px;cursor:sw-resize}
+/* ===== общие ручки растягивания окон без системной рамки ===== */
+body.settings-window .win-resize,
+body.reader-window .win-resize,
+body.compose-window .win-resize,
+body.main-window .win-resize,
+body.contacts-window .win-resize { position: fixed; z-index: 200; background: transparent; }
+body.settings-window .rz-n, body.reader-window .rz-n, body.compose-window .rz-n,
+body.main-window .rz-n, body.contacts-window .rz-n { top: 0; left: 8px; right: 8px; height: 8px; cursor: n-resize; }
+body.settings-window .rz-s, body.reader-window .rz-s, body.compose-window .rz-s,
+body.main-window .rz-s, body.contacts-window .rz-s { bottom: 0; left: 8px; right: 8px; height: 8px; cursor: s-resize; }
+body.settings-window .rz-e, body.reader-window .rz-e, body.compose-window .rz-e,
+body.main-window .rz-e, body.contacts-window .rz-e { right: 0; top: 8px; bottom: 8px; width: 8px; cursor: e-resize; }
+body.settings-window .rz-w, body.reader-window .rz-w, body.compose-window .rz-w,
+body.main-window .rz-w, body.contacts-window .rz-w { left: 0; top: 8px; bottom: 8px; width: 8px; cursor: w-resize; }
+body.settings-window .rz-ne, body.reader-window .rz-ne, body.compose-window .rz-ne,
+body.main-window .rz-ne, body.contacts-window .rz-ne { top: 0; right: 0; width: 12px; height: 12px; cursor: ne-resize; }
+body.settings-window .rz-nw, body.reader-window .rz-nw, body.compose-window .rz-nw,
+body.main-window .rz-nw, body.contacts-window .rz-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nw-resize; }
+body.settings-window .rz-se, body.reader-window .rz-se, body.compose-window .rz-se,
+body.main-window .rz-se, body.contacts-window .rz-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: se-resize; }
+body.settings-window .rz-sw, body.reader-window .rz-sw, body.compose-window .rz-sw,
+body.main-window .rz-sw, body.contacts-window .rz-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: sw-resize; }
+body.compose-window .rz-ne, body.compose-window .rz-nw, body.compose-window .rz-se, body.compose-window .rz-sw,
+body.main-window .rz-ne, body.main-window .rz-nw, body.main-window .rz-se, body.main-window .rz-sw { width: 16px; height: 16px; }
+body.compose-window .win-resize:hover,
+body.main-window .win-resize:hover { background: var(--accent-weak); }
 
 /* ===== Плотный список: финальные правила, перекрывают тему (TASK-036) ===== */
 body.dense-list #messages li.m-row {
@@ -3100,42 +3128,17 @@ body.win-drag * { user-select: none !important; cursor: default !important; }
 }
 .btn-danger:hover { background: rgba(220, 70, 60, 0.1); }
 .btn-danger.armed { background: #dc463c; color: #fff; border-color: #dc463c; }
-/* TASK-098: окно письма без системной рамки — ручки растягивания, как у настроек. */
-body.reader-window .win-resize{position:fixed;z-index:200;background:transparent}
-body.reader-window .rz-n{top:0;left:8px;right:8px;height:5px;cursor:n-resize}
-body.reader-window .rz-s{bottom:0;left:8px;right:8px;height:5px;cursor:s-resize}
-body.reader-window .rz-e{right:0;top:8px;bottom:8px;width:5px;cursor:e-resize}
-body.reader-window .rz-w{left:0;top:8px;bottom:8px;width:5px;cursor:w-resize}
-body.reader-window .rz-ne{top:0;right:0;width:8px;height:8px;cursor:ne-resize}
-body.reader-window .rz-nw{top:0;left:0;width:8px;height:8px;cursor:nw-resize}
-body.reader-window .rz-se{bottom:0;right:0;width:8px;height:8px;cursor:se-resize}
-body.reader-window .rz-sw{bottom:0;left:0;width:8px;height:8px;cursor:sw-resize}
-/* TASK-100: во время растягивания окна не анимируем раскладку — иначе окно «думает».
-   Плюс ручки по краям шире, чтобы в них было легко попасть. */
+/* TASK-100: во время растягивания окна не анимируем раскладку — иначе окно «думает». */
 body.resizing .pane,
 body.resizing .pane-row,
 body.resizing .settings-shell,
 body.resizing #message-details,
 body.resizing #message-view { transition: none !important; }
 body.resizing { user-select: none; }
-body.reader-window .rz-n, body.reader-window .rz-s,
-body.settings-window .rz-n, body.settings-window .rz-s { height: 8px; }
-body.reader-window .rz-e, body.reader-window .rz-w,
-body.settings-window .rz-e, body.settings-window .rz-w { width: 8px; }
 
-/* TASK-101: окно редактора — своя шапка, ручки по краям и прокрутка формы,
-   чтобы нижние кнопки не уезжали за окно. */
+/* TASK-101: окно редактора — своя шапка и прокрутка формы, чтобы нижние кнопки не уезжали за окно. */
 body.compose-window #titlebar { display: flex; }
 body.compose-window #titlebar .tb-btns > :not(#win-min):not(#win-max):not(#win-close) { display: none; }
-body.compose-window .win-resize { position: fixed; z-index: 200; background: transparent; }
-body.compose-window .rz-n { top: 0; left: 8px; right: 8px; height: 8px; cursor: n-resize; }
-body.compose-window .rz-s { bottom: 0; left: 8px; right: 8px; height: 8px; cursor: s-resize; }
-body.compose-window .rz-e { right: 0; top: 8px; bottom: 8px; width: 8px; cursor: e-resize; }
-body.compose-window .rz-w { left: 0; top: 8px; bottom: 8px; width: 8px; cursor: w-resize; }
-body.compose-window .rz-ne { top: 0; right: 0; width: 12px; height: 12px; cursor: ne-resize; }
-body.compose-window .rz-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nw-resize; }
-body.compose-window .rz-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: se-resize; }
-body.compose-window .rz-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: sw-resize; }
 
 body.compose-window #compose-overlay {
   position: fixed;
@@ -3169,33 +3172,9 @@ body.compose-window .compose-actions { flex: 0 0 auto; margin-top: 8px; }
    Плавающая карточка главного окна сохраняет resize: both. */
 body.compose-window .compose-card,
 body.compose-window .compose-card.compose-mail { resize: none; }
-body.compose-window .win-resize:hover { background: var(--accent-weak); }
-body.compose-window .rz-ne, body.compose-window .rz-nw,
-body.compose-window .rz-se, body.compose-window .rz-sw { width: 16px; height: 16px; }
-
-/* TASK-103: главное окно тоже без системной полосы — ручки наши, зона видна. */
-body.main-window .win-resize { position: fixed; z-index: 200; background: transparent; }
-body.main-window .rz-n { top: 0; left: 8px; right: 8px; height: 8px; cursor: n-resize; }
-body.main-window .rz-s { bottom: 0; left: 8px; right: 8px; height: 8px; cursor: s-resize; }
-body.main-window .rz-e { right: 0; top: 8px; bottom: 8px; width: 8px; cursor: e-resize; }
-body.main-window .rz-w { left: 0; top: 8px; bottom: 8px; width: 8px; cursor: w-resize; }
-body.main-window .rz-ne, body.main-window .rz-nw,
-body.main-window .rz-se, body.main-window .rz-sw { width: 16px; height: 16px; }
-body.main-window .rz-ne { top: 0; right: 0; cursor: ne-resize; }
-body.main-window .rz-nw { top: 0; left: 0; cursor: nw-resize; }
-body.main-window .rz-se { bottom: 0; right: 0; cursor: se-resize; }
-body.main-window .rz-sw { bottom: 0; left: 0; cursor: sw-resize; }
-body.main-window .win-resize:hover { background: var(--accent-weak); }
-
-/* TASK-106: на время растягивания прячем тяжёлое содержимое: WebView2 не
-   перестраивает его на каждый кадр, окно тянется по пустому фону. Как только
-   жест закончен, класс снимается и всё возвращается. */
-body.resizing #app,
-body.resizing #message-details,
-body.resizing .settings-shell,
-body.resizing .compose-card,
-body.resizing #calendar-view,
-body.resizing #contacts-overlay { content-visibility: hidden; }
+/* TASK-106: на время растягивания прячем только тяжёлый iframe письма,
+   чтобы WebView2 не перерисовывал чужой HTML на каждый кадр, а интерфейс оставался видимым. */
+body.resizing #body-frame { visibility: hidden; pointer-events: none; }
 
 /* TASK-110: контакты — отдельное окно, как настройки. */
 body.contacts-window #titlebar { display: flex; }
@@ -3217,16 +3196,6 @@ body.contacts-window .contacts-shell {
   max-height: none;
   border-radius: 0;
   box-shadow: none;
+  resize: none;
 }
 body.contacts-window #contacts-close { display: none; }
-body.contacts-window .win-resize { position: fixed; z-index: 200; background: transparent; }
-body.contacts-window .rz-n { top: 0; left: 8px; right: 8px; height: 8px; cursor: n-resize; }
-body.contacts-window .rz-s { bottom: 0; left: 8px; right: 8px; height: 8px; cursor: s-resize; }
-body.contacts-window .rz-e { right: 0; top: 8px; bottom: 8px; width: 8px; cursor: e-resize; }
-body.contacts-window .rz-w { left: 0; top: 8px; bottom: 8px; width: 8px; cursor: w-resize; }
-body.contacts-window .rz-ne, body.contacts-window .rz-nw,
-body.contacts-window .rz-se, body.contacts-window .rz-sw { width: 12px; height: 12px; }
-body.contacts-window .rz-ne { top: 0; right: 0; cursor: ne-resize; }
-body.contacts-window .rz-nw { top: 0; left: 0; cursor: nw-resize; }
-body.contacts-window .rz-se { bottom: 0; right: 0; cursor: se-resize; }
-body.contacts-window .rz-sw { bottom: 0; left: 0; cursor: sw-resize; }

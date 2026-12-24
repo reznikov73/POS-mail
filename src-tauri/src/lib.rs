@@ -234,19 +234,26 @@ pub fn run() {
                 if g.maximized {
                     let _ = window.maximize();
                 } else {
-                    // Если окно оказалось за пределами всех мониторов — центрируем.
+                    // Координаты в window.json — логические; у available_monitors() — физические.
+                    // Приводим монитор к логическим и проверяем, что шапка окна остаётся доступной.
                     let inside = window
                         .available_monitors()
                         .map(|ms| {
-                            let cx = g.x as i32 + (g.width as i32) / 2;
-                            let cy = g.y as i32 + (g.height as i32) / 2;
+                            let win_w = g.width.max(960.0);
+                            let left = g.x;
+                            let right = g.x + win_w;
+                            let title_y = g.y + 20.0;
                             ms.iter().any(|m| {
+                                let raw_scale = m.scale_factor();
+                                let mon_scale = if raw_scale > 0.0 { raw_scale } else { 1.0 };
                                 let p = m.position();
                                 let s = m.size();
-                                cx >= p.x
-                                    && cx < p.x + s.width as i32
-                                    && cy >= p.y
-                                    && cy < p.y + s.height as i32
+                                let mx1 = p.x as f64 / mon_scale;
+                                let my1 = p.y as f64 / mon_scale;
+                                let mx2 = mx1 + s.width as f64 / mon_scale;
+                                let my2 = my1 + s.height as f64 / mon_scale;
+                                let overlap_x = (right.min(mx2) - left.max(mx1)) >= 120.0;
+                                overlap_x && title_y >= my1 && title_y < my2 - 20.0
                             })
                         })
                         .unwrap_or(true);
