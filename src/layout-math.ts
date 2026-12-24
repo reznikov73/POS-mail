@@ -11,8 +11,8 @@ export const LAYOUT_PANEL_LIST: readonly LayoutPanelId[] = ["folders", "list", "
 
 export const LAYOUT_DEFAULTS: LayoutState = {
   rows: [["folders", "list", "reading"]],
-  // Дефолт согласован с пользователем (окт 2026): [Папки|Письма|Письмо], узкие папки, широкое письмо.
-  weights: { folders: 0.2827, list: 1.2443, reading: 2.023 },
+  // Вариант A («Чистая классика»): ~232 / 340 / 1fr на экране 1280px — папки всегда шире минимума 220px.
+  weights: { folders: 0.68, list: 1.0, reading: 2.1 },
   rowWeights: [1],
   collapsed: { folders: false, list: false, reading: false },
 };

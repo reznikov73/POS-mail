@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>POS Mail (Soroka) — Новое письмо и Адресная книга</title>
+  <style>
+    :root {
+      --bg-app: #f3f5f9;
+      --bg-win: #f7f8fa;
+      --surface: #ffffff;
+      --surface-soft: #f8f9fc;
+      --surface-hover: #f0f2f7;
+      --line: #e2e6ee;
+      --line-strong: #cdd4e0;
+      --text: #182030;
+      --text-2: #4b5565;
+      --text-3: #6e7a90;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-weak: #eef0fc;
+      --accent-weak-2: #e3e6fb;
+      --accent-ink: #ffffff;
+      --ok: #059669;
+      --ok-weak: #ecfdf5;
+      --warn: #d97706;
+      --warn-weak: #fffbeb;
+      --danger: #dc2626;
+      --danger-weak: #fef2f2;
+      --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      --bg-app: #0d1016;
+      --bg-win: #131720;
+      --surface: #191d27;
+      --surface-soft: #151922;
+      --surface-hover: #212633;
+      --line: #272e3d;
+      --line-strong: #364054;
+      --text: #eef1f7;
+      --text-2: #b8c2d4;
+      --text-3: #808da4;
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --accent-weak: rgba(99, 102, 241, 0.16);
+      --accent-weak-2: rgba(99, 102, 241, 0.25);
+      --accent-ink: #ffffff;
+      --ok: #34d399;
+      --ok-weak: rgba(16, 185, 129, 0.14);
+      --warn: #fbbf24;
+      --warn-weak: rgba(245, 158, 11, 0.14);
+      --danger: #f87171;
+      --danger-weak: rgba(239, 68, 68, 0.14);
+      --shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: var(--font);
+      font-size: 13px;
+      color: var(--text);
+      background: var(--bg-app);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ===== Панель выбора макета ===== */
+    .picker {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .mod-switch {
+      display: inline-flex;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--surface-soft);
+      flex: none;
+    }
+    .mod-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-2);
+      padding: 6px 13px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mod-btn.active { background: var(--text); color: var(--surface); }
+    .vtabs { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; min-width: 240px; }
+    .vtab {
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      color: var(--text-2);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .vtab:hover { background: var(--surface-hover); color: var(--text); }
+    .vtab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .pbtn {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text-2);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .pbtn:hover { background: var(--surface-hover); color: var(--text); }
+    .summary-strip {
+      flex: none;
+      padding: 8px 18px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-2);
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--line);
+    }
+    .summary-tag {
+      display: inline-block;
+      margin-right: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--accent-weak);
+      color: var(--accent);
+    }
+    .summary-tag.warn { background: var(--danger-weak); color: var(--danger); }
+
+    /* ===== Сцена ===== */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      overflow: hidden;
+    }
+    .win {
+      width: 100%;
+      max-width: 1200px;
+      height: 100%;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .win.compose-a { max-width: 820px; }
+    .win.compose-b { max-width: 960px; }
+    .win.compose-c { max-width: 1080px; }
+
+    .titlebar {
+      flex: none;
+      height: 40px;
+      padding: 0 10px 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      user-select: none;
+    }
+    .tb-left { display: flex; align-items: center; gap: 9px; font-size: 12.5px; font-weight: 700; }
+    .logo-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tb-sub { color: var(--text-3); font-weight: 500; }
+    .tb-saved { font-size: 11.5px; color: var(--ok); font-weight: 600; margin-left: 8px; }
+    .icon-btn {
+      width: 28px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .icon-btn svg { width: 14px; height: 14px; }
+    .icon-btn:hover { background: var(--surface-hover); color: var(--text); }
+    .icon-btn.close:hover { background: var(--danger); color: #fff; }
+
+    /* Общие кнопки */
+    .btn {
+      height: 31px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .btn svg { width: 14px; height: 14px; flex: none; }
+    .btn:hover { background: var(--surface-hover); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .btn.primary:hover { background: var(--accent-hover); }
+    .btn.ai { background: var(--accent-weak); border-color: rgba(79,70,229,.35); color: var(--accent); }
+    .btn.danger { color: var(--danger); border-color: rgba(220,38,38,.35); }
+    .btn.danger:hover { background: var(--danger); color: #fff; }
+    .btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
+    .btn.ghost:hover { background: var(--surface-hover); color: var(--text); }
+    .btn.sm { height: 26px; padding: 0 9px; font-size: 11.5px; }
+
+    .now-callout {
+      border: 1.5px dashed var(--danger);
+      background: var(--danger-weak);
+      color: var(--danger);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      margin: 8px 14px;
+    }
+
+    /* ===== COMPOSE ===== */
+    .compose-body-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+    .compose-main {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .c-fields { padding: 4px 18px 0; flex: none; }
+    .c-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 36px;
+      padding: 4px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .c-lbl {
+      width: 64px;
+      flex: none;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-3);
+    }
+    .c-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+      padding: 3px 0;
+    }
+    .c-input.subj { font-weight: 600; font-size: 14px; }
+    .c-chips { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; flex: 1; }
+    .addr-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-weak);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .c-links { display: flex; gap: 4px; flex: none; }
+    .c-link {
+      border: 0;
+      background: transparent;
+      color: var(--text-3);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .c-link:hover, .c-link.on { background: var(--accent-weak); color: var(--accent); }
+    .c-select {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text);
+      padding: 3px 7px;
+      font: inherit;
+      font-size: 12px;
+    }
+    .c-toolbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-soft);
+    }
+    .tbtn {
+      width: 28px;
+      height: 26px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-2);
+      font: inherit;
+      font-size: 12.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tbtn svg { width: 14px; height: 14px; }
+    .tbtn:hover { background: var(--surface-hover); color: var(--text); }
+    .tsep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+
+    .c-editor-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 22px;
+    }
+    .compose-b .c-editor-scroll {
+      display: flex;
+      justify-content: center;
+      padding: 26px 32px;
+    }
+    .c-editor-inner { width: 100%; }
+    .compose-b .c-editor-inner { max-width: 72ch; }
+    .c-textarea {
+      width: 100%;
+      min-height: 220px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-size: 13.5px;
+      line-height: 1.62;
+      resize: none;
+      outline: none;
+    }
+    .c-sig-muted {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--line);
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--text-3);
+      white-space: pre-wrap;
+    }
+    .c-attach-area {
+      flex: none;
+      padding: 8px 18px;
+      border-top: 1px solid var(--line);
+      background: var(--surface-soft);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .achip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+      font-size: 11.5px;
+    }
+    .achip small { color: var(--text-3); }
+    .c-ai-confirm {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      background: var(--accent-weak);
+      border-top: 1px solid rgba(79,70,229,.25);
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+    .c-footer {
+      flex: none;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .c-ai-side {
+      flex: none;
+      width: 286px;
+      border-left: 1px solid var(--line);
+      background: var(--surface-soft);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .side-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px 12px;
+    }
+    .side-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-3);
+      margin-bottom: 8px;
+    }
+
+    /* ===== CONTACTS ===== */
+    .ct-shell {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+    .ct-groups {
+      flex: none;
+      width: 204px;
+      background: var(--surface-soft);
+      border-right: 1px solid var(--line);
+      padding: 12px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .ct-g-title {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-3);
+      padding: 6px 8px 4px;
+    }
+    .ct-gbtn {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--text-2);
+      border-radius: 7px;
+      padding: 6px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font: inherit;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .ct-gbtn:hover { background: var(--surface-hover); color: var(--text); }
+    .ct-gbtn.active { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+    .ct-cnt { font-size: 11px; color: var(--text-3); font-weight: 600; }
+    .ct-gfoot {
+      margin-top: auto;
+      padding-top: 9px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ct-io { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+
+    .ct-list-pane {
+      flex: none;
+      width: 300px;
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .ct-list-pane.full { flex: 1 1 auto; width: auto; }
+    .ct-list-head {
+      flex: none;
+      padding: 10px 10px 8px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .ct-search {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 30px;
+      padding: 0 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface-soft);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    .ct-search:focus { border-color: var(--accent); background: var(--surface); }
+    .ct-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px; }
+    .ct-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      position: relative;
+    }
+    .ct-row:hover { background: var(--surface-hover); }
+    .ct-row.active { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--accent-weak-2);
+      color: var(--accent);
+      font-size: 11.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+    }
+    .avatar.lg { width: 48px; height: 48px; border-radius: 13px; font-size: 16px; }
+    .ct-meta { flex: 1 1 auto; min-width: 0; }
+    .ct-name { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ct-sub { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ct-row-act { display: none; }
+    .ct-row:hover .ct-row-act { display: inline-flex; }
+
+    /* Таблица контактов (B) */
+    .ct-table-head, .ct-table-row {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr) 150px 110px 80px;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .ct-table-head {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-3);
+      background: var(--surface-soft);
+    }
+    .ct-table-row { cursor: pointer; font-size: 12.5px; }
+    .ct-table-row:hover { background: var(--surface-hover); }
+    .ct-table-row.active { background: var(--accent-weak); }
+
+    /* Сетка карточек (C) */
+    .ct-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 10px;
+      padding: 12px;
+      overflow-y: auto;
+      flex: 1 1 auto;
+    }
+    .ct-tile {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .ct-tile:hover { border-color: var(--accent); }
+    .ct-tile.active { background: var(--accent-weak); border-color: var(--accent); }
+
+    /* Правая карточка контакта */
+    .ct-card {
+      flex: 1 1 auto;
+      min-width: 280px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .ct-card.drawer {
+      flex: none;
+      width: 340px;
+      border-left: 1px solid var(--line);
+      box-shadow: -8px 0 24px rgba(15, 23, 42, 0.08);
+    }
+    .ct-card-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 18px 22px; }
+    .cc-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .cc-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+    .cc-sub { font-size: 12.5px; color: var(--text-3); margin-top: 2px; }
+    .cc-acts { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 16px; }
+    .cc-section {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: var(--surface-soft);
+      margin-bottom: 12px;
+    }
+    .cc-dl-row {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 12.5px;
+    }
+    .cc-dl-row:last-child { border-bottom: 0; }
+    .cc-dt { color: var(--text-3); font-size: 11.5px; font-weight: 600; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--accent-weak);
+      color: var(--accent);
+      margin-right: 4px;
+    }
+    .ct-foot {
+      flex: none;
+      padding: 10px 18px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--surface);
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 9px; }
+    .field label { font-size: 11px; font-weight: 700; color: var(--text-3); }
+    .field input, .field textarea {
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 12.5px;
+    }
+    .toast-demo {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      background: var(--text);
+      color: var(--surface);
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+    .toast-demo.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="picker">
+    <div class="mod-switch">
+      <button type="button" class="mod-btn active" data-mod="compose">Новое письмо</button>
+      <button type="button" class="mod-btn" data-mod="contacts">Адресная книга</button>
+    </div>
+    <div class="vtabs" id="vtabs"></div>
+    <button type="button" class="pbtn" id="toggle-theme">Тёмная тема</button>
+  </div>
+  <div class="summary-strip" id="summary-strip"></div>
+
+  <main class="stage">
+    <div class="win" id="win"></div>
+  </main>
+  <div class="toast-demo" id="toast"></div>
+
+  <script>
+    const ICONS = {
+      clip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>',
+      spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg>',
+      send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
+      list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+      olist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 6h10M10 12h10M10 18h10M4 6h1v4M4 10h2M4 14h2l-2 4h2"/></svg>',
+      link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.5 1.5M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.5-1.5"/></svg>',
+      quote: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21c3 0 7-1 7-8V5H4v7h3c0 3-1 5-4 6M14 21c3 0 7-1 7-8V5h-6v7h3c0 3-1 5-4 6"/></svg>',
+      mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+      copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+      plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+      trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+      min: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>',
+      max: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="1"/></svg>',
+      x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    };
+
+    const META = {
+      compose: [
+        { id: "a", label: "A · Чистый редактор", summary: `<span class="summary-tag">Рекомендуемый</span> <strong>Чистый редактор:</strong> «Копия / Скрытая» скрыты за кнопками справа от «Кому», выбор отправителя и подписи в компактной строке, адресаты-чипы, скрепка и счётчик файлов прямо в нижней панели, аккуратное разделение «Черновик / ИИ / Отправить».` },
+        { id: "b", label: "B · Дзен (широкое письмо)", summary: `<span class="summary-tag">Комфорт</span> <strong>Дзен-редактор:</strong> максимум воздуха и строка чтения 72ch по центру, как в Notion/Linear — идеально для длинных деловых писем и ответов.` },
+        { id: "c", label: "C · С боковой ИИ-панелью", summary: `<span class="summary-tag">Для ИИ</span> <strong>Боковая панель помощника:</strong> тон ответа, «Написать ответ», «Улучшить», подпись и вложения вынесены в аккуратную правую колонку — нижняя панель остаётся максимально чистой.` },
+        { id: "now", label: "Сейчас (проблемы)", summary: `<span class="summary-tag warn">Сейчас</span> <strong>Проблемы текущего окна письма:</strong> пустые поля «Копия» и «Скрытая» всегда съедают 2 строки, «Подпись» отдельной полосой, нет выбора ящика «От», скрепка оторвана от кнопок действий, а внизу 6 кнопок в одной тесной строке.` },
+      ],
+      contacts: [
+        { id: "a", label: "A · 3 колонки с карточкой", summary: `<span class="summary-tag">Рекомендуемый</span> <strong>Улучшенные 3 колонки:</strong> счётчики групп, аватары и кнопка «Написать» при наведении в списке, раздельные кнопки копирования e-mail/телефона, блок статистики и последних писем, «Удалить» отделено от «Сохранить».` },
+        { id: "b", label: "B · Таблица + панель справа", summary: `<span class="summary-tag">База</span> <strong>Таблица + выдвижная карточка:</strong> удобно просматривать сразу десятки контактов (Имя, E-mail, Организация, Группа, Писем) и редактировать выбранного в панели справа.` },
+        { id: "c", label: "C · Сетка карточек", summary: `<span class="summary-tag">Визуально</span> <strong>Сетка карточек:</strong> наглядные плитки с аватарами, организацией и быстрой кнопкой «Написать» прямо на карточке.` },
+        { id: "now", label: "Сейчас (проблемы)", summary: `<span class="summary-tag warn">Сейчас</span> <strong>Проблемы адресной книги:</strong> нет счётчиков у групп, нет аватаров и копирования адресов в клик, кнопки «Написать / В письмо / Изменить / ИИ / Удалить / Сохранить» разбросаны, «Удалить» стоит прямо рядом с «Сохранить».` },
+      ],
+    };
+
+    const CONTACTS = [
+      { id: 1, init: "АМ", name: "Анна Морозова", email: "anna.morozova@partner.ru", org: "ООО «Партнёр»", pos: "Финансовый директор", phone: "+7 (495) 555-12-40", groups: ["Клиенты", "Бухгалтерия"], count: 48, last: "24 дек, 10:42", notes: "Предпочитает закрывающие документы через ЭДО." },
+      { id: 2, init: "СП", name: "Сергей Петров", email: "s.petrov@1cnw.ru", org: "1С:Северо-Запад", pos: "Менеджер лицензий", phone: "+7 (812) 440-18-92", groups: ["1С", "Поставщики"], count: 31, last: "24 дек, 09:18", notes: "Продление ИТС и ключи КОРП." },
+      { id: 3, init: "ЕК", name: "Елена Кравцова", email: "elena@company.ru", org: "POS Mail", pos: "Руководитель проектов", phone: "+7 (921) 301-88-14", groups: ["Коллеги"], count: 112, last: "21 дек", notes: "Планёрки по пятницам в 11:00." },
+      { id: 4, init: "ЛС", name: "Логистика «Север»", email: "dispatch@sever-log.ru", org: "ТК «Север»", pos: "Отдел доставки", phone: "+7 (800) 200-44-10", groups: ["Поставщики"], count: 19, last: "Вчера", notes: "Выдача грузов с 9:00 до 19:00." },
+      { id: 5, init: "ИБ", name: "Игорь Белов", email: "igor.belov@client.ru", org: "ТД «Гранит»", pos: "Главный инженер", phone: "+7 (495) 700-91-05", groups: ["Клиенты"], count: 24, last: "18 дек", notes: "" },
+    ];
+
+    const state = {
+      mod: "compose",
+      variant: "a",
+      showCc: false,
+      showBcc: false,
+      showAiConfirm: false,
+      tone: "Официально",
+      group: "Все",
+      search: "",
+      contactId: 1,
+      editContact: false,
+    };
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    function renderCompose() {
+      const isNow = state.variant === "now";
+      const isB = state.variant === "b";
+      const isC = state.variant === "c";
+      const win = document.getElementById("win");
+      win.className = "win " + (isC ? "compose-c" : isB ? "compose-b" : "compose-a");
+
+      const aiSide = isC ? `
+        <aside class="c-ai-side">
+          <div class="side-card">
+            <div class="side-title">Помощник ИИ</div>
+            <div class="field">
+              <label>Тон ответа</label>
+              <select class="c-select" id="c-tone">
+                <option ${state.tone === "Официально" ? "selected" : ""}>Официально</option>
+                <option ${state.tone === "Кратко" ? "selected" : ""}>Кратко</option>
+                <option ${state.tone === "Дружелюбно" ? "selected" : ""}>Дружелюбно</option>
+              </select>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+              <button type="button" class="btn ai" id="btn-ai-draft">${ICONS.spark}Написать ответ</button>
+              <button type="button" class="btn" id="btn-ai-improve">${ICONS.spark}Улучшить текст</button>
+            </div>
+          </div>
+          <div class="side-card">
+            <div class="side-title">Отправитель и подпись</div>
+            <div class="field"><label>Ящик</label><select class="c-select"><option>work@company.ru</option><option>reznikov_a@mail.ru</option></select></div>
+            <div class="field" style="margin:0"><label>Подпись</label><select class="c-select"><option>Рабочая (по умолчанию)</option><option>Без подписи</option></select></div>
+          </div>
+          <div class="side-card">
+            <div class="side-title">Вложения (2 · 324 КБ)</div>
+            <div class="achip" style="width:100%;margin-bottom:5px">${ICONS.clip}<span style="flex:1">Счёт_418.pdf</span><small>240 КБ</small></div>
+            <div class="achip" style="width:100%">${ICONS.clip}<span style="flex:1">Акт_ноябрь.xlsx</span><small>84 КБ</small></div>
+            <button type="button" class="btn sm" style="width:100%;margin-top:8px;justify-content:center">${ICONS.clip}Прикрепить файл</button>
+          </div>
+        </aside>
+      ` : "";
+
+      win.innerHTML = `
+        <header class="titlebar">
+          <div class="tb-left">
+            <span class="logo-dot">P</span>
+            <span>Новое письмо</span>
+            ${isNow ? "" : `<span class="tb-saved">· Черновик сохранён</span>`}
+          </div>
+          <div style="display:flex;gap:2px">
+            <button class="icon-btn" title="Свернуть">${ICONS.min}</button>
+            <button class="icon-btn" title="Развернуть">${ICONS.max}</button>
+            <button class="icon-btn close" title="Закрыть">${ICONS.x}</button>
+          </div>
+        </header>
+        ${isNow ? `<div class="now-callout">Сейчас: «Копия» и «Скрытая» всегда занимают место, «Подпись» отдельной строкой, скрепка вне нижней панели, в футере тесно из-за 6 кнопок.</div>` : ""}
+        <div class="compose-body-wrap">
+          <div class="compose-main">
+            <div class="c-fields">
+              ${!isNow && !isC ? `
+                <div class="c-row">
+                  <span class="c-lbl">От</span>
+                  <select class="c-select"><option>work@company.ru</option><option>reznikov_a@mail.ru</option></select>
+                  <span style="flex:1"></span>
+                  <span class="c-lbl" style="width:auto">Подпись:</span>
+                  <select class="c-select"><option>Рабочая</option><option>Без подписи</option></select>
+                </div>
+              ` : ""}
+              <div class="c-row">
+                <span class="c-lbl">Кому</span>
+                <div class="c-chips">
+                  ${isNow ? `<input class="c-input" value="anna.morozova@partner.ru" />` : `<span class="addr-chip">Анна Морозова ×</span><input class="c-input" placeholder="Добавить получателя…" />`}
+                </div>
+                ${isNow ? "" : `
+                  <div class="c-links">
+                    <button type="button" class="c-link ${state.showCc ? "on" : ""}" id="tgl-cc">Копия</button>
+                    <button type="button" class="c-link ${state.showBcc ? "on" : ""}" id="tgl-bcc">Скрытая</button>
+                  </div>
+                `}
+              </div>
+              ${isNow || state.showCc ? `<div class="c-row"><span class="c-lbl">Копия</span><input class="c-input" placeholder="адрес для копии" /></div>` : ""}
+              ${isNow || state.showBcc ? `<div class="c-row"><span class="c-lbl">Скрытая</span><input class="c-input" placeholder="скрытая копия" /></div>` : ""}
+              <div class="c-row">
+                <span class="c-lbl">Тема</span>
+                <input class="c-input subj" value="Re: Счёт №418 и акт сверки за ноябрь" />
+              </div>
+              ${isNow ? `<div class="c-row"><span class="c-lbl">Подпись</span><select class="c-select"><option>Рабочая</option></select></div>` : ""}
+            </div>
+            <div class="c-toolbar">
+              <button type="button" class="tbtn" title="Жирный"><strong>Ж</strong></button>
+              <button type="button" class="tbtn" title="Курсив"><em>К</em></button>
+              <button type="button" class="tbtn" title="Подчёркнутый"><u>Ч</u></button>
+              <span class="tsep"></span>
+              <button type="button" class="tbtn" title="Маркированный список">${ICONS.list}</button>
+              <button type="button" class="tbtn" title="Нумерованный список">${ICONS.olist}</button>
+              <button type="button" class="tbtn" title="Цитата">${ICONS.quote}</button>
+              <button type="button" class="tbtn" title="Ссылка">${ICONS.link}</button>
+            </div>
+            <div class="c-editor-scroll">
+              <div class="c-editor-inner">
+                <textarea class="c-textarea" rows="8">Анна, добрый день!
+
+Счёт №418 и акт сверки за ноябрь получили, бухгалтерия проверила суммы — всё сходится.
+Просьба продублировать оригиналы через ЭДО до конца недели.</textarea>
+                <div class="c-sig-muted">С уважением,
+Александр Резников · work@company.ru</div>
+              </div>
+            </div>
+            ${!isC ? `
+              <div class="c-attach-area">
+                <span class="achip">${ICONS.clip}<span>Счёт_418.pdf</span><small>240 КБ</small></span>
+                <span class="achip">${ICONS.clip}<span>Акт_ноябрь.xlsx</span><small>84 КБ</small></span>
+                <span style="font-size:11px;color:var(--text-3);margin-left:auto">Перетащите файлы сюда</span>
+              </div>
+            ` : ""}
+            ${state.showAiConfirm ? `
+              <div class="c-ai-confirm">
+                <strong>Черновик ИИ готов — куда вставить?</strong>
+                <span style="flex:1"></span>
+                <button type="button" class="btn sm primary" id="ai-ok">Заменить</button>
+                <button type="button" class="btn sm" id="ai-add">Добавить в конец</button>
+                <button type="button" class="btn sm ghost" id="ai-x">Отмена</button>
+              </div>
+            ` : ""}
+            <footer class="c-footer">
+              <button type="button" class="btn primary">${ICONS.send}Отправить</button>
+              ${!isC ? `<button type="button" class="btn" title="Прикрепить файлы">${ICONS.clip}Файлы</button>` : ""}
+              <button type="button" class="btn ghost">В черновики</button>
+              <span style="flex:1"></span>
+              ${!isC ? `
+                <button type="button" class="btn ai" id="btn-ai-draft">${ICONS.spark}Черновик ИИ</button>
+                <button type="button" class="btn" id="btn-ai-improve">${ICONS.spark}Улучшить</button>
+              ` : ""}
+              <button type="button" class="btn ghost" title="Удалить черновик">${ICONS.trash}</button>
+            </footer>
+          </div>
+          ${aiSide}
+        </div>
+      `;
+
+      document.getElementById("tgl-cc")?.addEventListener("click", () => { state.showCc = !state.showCc; render(); });
+      document.getElementById("tgl-bcc")?.addEventListener("click", () => { state.showBcc = !state.showBcc; render(); });
+      document.getElementById("btn-ai-draft")?.addEventListener("click", () => { state.showAiConfirm = true; render(); });
+      document.getElementById("btn-ai-improve")?.addEventListener("click", () => toast("Текст улучшен (демо)"));
+      document.getElementById("ai-ok")?.addEventListener("click", () => { state.showAiConfirm = false; toast("Текст заменён"); render(); });
+      document.getElementById("ai-add")?.addEventListener("click", () => { state.showAiConfirm = false; toast("Добавлено в конец"); render(); });
+      document.getElementById("ai-x")?.addEventListener("click", () => { state.showAiConfirm = false; render(); });
+      document.getElementById("c-tone")?.addEventListener("change", (e) => { state.tone = e.target.value; });
+    }
+
+    function renderContacts() {
+      const isNow = state.variant === "now";
+      const isB = state.variant === "b";
+      const isC = state.variant === "c";
+      const win = document.getElementById("win");
+      win.className = "win";
+
+      const groups = ["Все", "Клиенты", "1С", "Поставщики", "Коллеги"];
+      const q = state.search.trim().toLowerCase();
+      const list = CONTACTS.filter((c) => {
+        const gOk = state.group === "Все" || c.groups.includes(state.group);
+        const sOk = !q || (c.name + " " + c.email + " " + c.org).toLowerCase().includes(q);
+        return gOk && sOk;
+      });
+      const sel = CONTACTS.find((c) => c.id === state.contactId) || list[0] || CONTACTS[0];
+
+      const groupHtml = `
+        <aside class="ct-groups">
+          <div class="ct-g-title">Группы</div>
+          ${groups.map((g) => {
+            const cnt = g === "Все" ? CONTACTS.length : CONTACTS.filter((c) => c.groups.includes(g)).length;
+            return `<button type="button" class="ct-gbtn ${state.group === g ? "active" : ""}" data-grp="${g}"><span>${g}</span>${isNow ? "" : `<span class="ct-cnt">${cnt}</span>`}</button>`;
+          }).join("")}
+          <div class="ct-gfoot">
+            <button type="button" class="btn primary" style="width:100%;justify-content:center">${ICONS.plus}Новый контакт</button>
+            <div class="ct-io">
+              <button type="button" class="btn sm" style="justify-content:center">Импорт</button>
+              <button type="button" class="btn sm" style="justify-content:center">Экспорт</button>
+            </div>
+          </div>
+        </aside>
+      `;
+
+      const centerPane = isB ? `
+        <section class="ct-list-pane full">
+          <div class="ct-list-head">
+            <input class="ct-search" id="ct-search" placeholder="Поиск: имя, адрес, организация…" value="${state.search}" />
+          </div>
+          <div class="ct-table-head"><span>Контакт</span><span>E-mail</span><span>Организация</span><span>Группа</span><span style="text-align:right">Писем</span></div>
+          <div class="ct-scroll" style="padding:0">
+            ${list.map((c) => `
+              <div class="ct-table-row ${c.id === sel.id ? "active" : ""}" data-cid="${c.id}">
+                <span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="avatar" style="width:26px;height:26px;font-size:10px">${c.init}</span><strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.name}</strong></span>
+                <span style="color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.email}</span>
+                <span style="color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.org}</span>
+                <span>${c.groups[0] ? `<span class="tag">${c.groups[0]}</span>` : ""}</span>
+                <span style="text-align:right;color:var(--text-3);font-weight:600">${c.count}</span>
+              </div>
+            `).join("")}
+          </div>
+        </section>
+      ` : isC ? `
+        <section class="ct-list-pane full">
+          <div class="ct-list-head">
+            <input class="ct-search" id="ct-search" placeholder="Поиск: имя, адрес, организация…" value="${state.search}" />
+          </div>
+          <div class="ct-grid">
+            ${list.map((c) => `
+              <div class="ct-tile ${c.id === sel.id ? "active" : ""}" data-cid="${c.id}">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span class="avatar">${c.init}</span>
+                  <div class="ct-meta"><div class="ct-name">${c.name}</div><div class="ct-sub">${c.org}</div></div>
+                </div>
+                <div style="font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis">${c.email}</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:auto">
+                  <span>${c.groups[0] ? `<span class="tag">${c.groups[0]}</span>` : ""}</span>
+                  <button type="button" class="btn sm">${ICONS.mail}Написать</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </section>
+      ` : `
+        <section class="ct-list-pane">
+          <div class="ct-list-head">
+            <input class="ct-search" id="ct-search" placeholder="Поиск: имя, адрес, компания…" value="${state.search}" />
+          </div>
+          <div class="ct-scroll">
+            ${list.map((c) => `
+              <div class="ct-row ${c.id === sel.id ? "active" : ""}" data-cid="${c.id}">
+                ${isNow ? "" : `<span class="avatar">${c.init}</span>`}
+                <div class="ct-meta">
+                  <div class="ct-name">${c.name}</div>
+                  <div class="ct-sub">${c.email}</div>
+                </div>
+                ${isNow ? "" : `<button type="button" class="btn sm ghost ct-row-act" data-write="${c.email}" title="Написать">${ICONS.mail}</button>`}
+              </div>
+            `).join("")}
+          </div>
+        </section>
+      `;
+
+      const cardPane = `
+        <section class="ct-card ${isB || isC ? "drawer" : ""}">
+          <div class="ct-card-scroll">
+            ${isNow ? `<div class="now-callout" style="margin:0 0 12px">Сейчас: нет кнопок копирования, статистика одной строкой, «Удалить» рядом с «Сохранить».</div>` : ""}
+            <div class="cc-head">
+              <div class="avatar lg">${sel.init}</div>
+              <div>
+                <h2>${sel.name}</h2>
+                <div class="cc-sub">${sel.pos} · ${sel.org}</div>
+              </div>
+            </div>
+            <div class="cc-acts">
+              <button type="button" class="btn primary">${ICONS.mail}Написать</button>
+              <button type="button" class="btn">В письмо</button>
+              ${!isNow ? `<button type="button" class="btn ai">${ICONS.spark}Из письма</button>` : ""}
+              <button type="button" class="btn ghost" id="tgl-edit">${state.editContact ? "Готово" : "Изменить"}</button>
+            </div>
+            ${state.editContact ? `
+              <div class="cc-section">
+                <div class="field"><label>Имя</label><input value="${sel.name}" /></div>
+                <div class="field"><label>E-mail</label><input value="${sel.email}" /></div>
+                <div class="field"><label>Организация</label><input value="${sel.org}" /></div>
+                <div class="field"><label>Телефон</label><input value="${sel.phone}" /></div>
+                <div class="field"><label>Заметки</label><textarea rows="2">${sel.notes}</textarea></div>
+              </div>
+            ` : `
+              <div class="cc-section">
+                <div class="cc-dl-row"><span class="cc-dt">E-mail</span><span>${sel.email}</span>${isNow ? "<span></span>" : `<button type="button" class="btn sm ghost" data-cp="${sel.email}" title="Копировать">${ICONS.copy}</button>`}</div>
+                <div class="cc-dl-row"><span class="cc-dt">Телефон</span><span>${sel.phone}</span>${isNow ? "<span></span>" : `<button type="button" class="btn sm ghost" data-cp="${sel.phone}" title="Копировать">${ICONS.copy}</button>`}</div>
+                <div class="cc-dl-row"><span class="cc-dt">Группы</span><span>${sel.groups.map((g) => `<span class="tag">${g}</span>`).join("")}</span><span></span></div>
+                ${sel.notes ? `<div class="cc-dl-row"><span class="cc-dt">Заметки</span><span style="color:var(--text-2)">${sel.notes}</span><span></span></div>` : ""}
+              </div>
+              <div class="cc-section">
+                <div class="side-title">Переписка</div>
+                <div class="cc-dl-row"><span class="cc-dt">Всего писем</span><strong>${sel.count}</strong><span></span></div>
+                <div class="cc-dl-row"><span class="cc-dt">Последнее</span><span>${sel.last}</span><span></span></div>
+              </div>
+            `}
+          </div>
+          <footer class="ct-foot">
+            ${isNow ? `<button type="button" class="btn">Изменить</button><button type="button" class="btn ai">✨ По письму</button><button type="button" class="btn danger">Удалить</button><button type="button" class="btn primary">Сохранить</button>` : `
+              <button type="button" class="btn danger sm" id="del-demo">${ICONS.trash}Удалить</button>
+              <span style="flex:1"></span>
+              ${state.editContact ? `<button type="button" class="btn" id="cancel-edit">Отмена</button><button type="button" class="btn primary" id="save-edit">Сохранить</button>` : `<span style="font-size:11.5px;color:var(--text-3)">Двойной клик по строке — написать</span>`}
+            `}
+          </footer>
+        </section>
+      `;
+
+      win.innerHTML = `
+        <header class="titlebar">
+          <div class="tb-left"><span class="logo-dot">P</span><span>Адресная книга</span><span class="tb-sub">· ${CONTACTS.length} контактов</span></div>
+          <div style="display:flex;gap:2px">
+            <button class="icon-btn">${ICONS.min}</button>
+            <button class="icon-btn">${ICONS.max}</button>
+            <button class="icon-btn close">${ICONS.x}</button>
+          </div>
+        </header>
+        <div class="ct-shell">${groupHtml}${centerPane}${cardPane}</div>
+      `;
+
+      document.querySelectorAll("[data-grp]").forEach((b) => b.addEventListener("click", () => { state.group = b.dataset.grp; render(); }));
+      document.querySelectorAll("[data-cid]").forEach((r) => r.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
+        state.contactId = Number(r.dataset.cid);
+        state.editContact = false;
+        render();
+      }));
+      document.querySelectorAll("[data-cp]").forEach((b) => b.addEventListener("click", () => toast(`Скопировано: ${b.dataset.cp}`)));
+      document.querySelectorAll("[data-write]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); toast(`Новое письмо для ${b.dataset.write}`); }));
+      document.getElementById("ct-search")?.addEventListener("input", (e) => {
+        state.search = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const inp = document.getElementById("ct-search");
+        if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+      });
+      document.getElementById("tgl-edit")?.addEventListener("click", () => { state.editContact = !state.editContact; render(); });
+      document.getElementById("cancel-edit")?.addEventListener("click", () => { state.editContact = false; render(); });
+      document.getElementById("save-edit")?.addEventListener("click", () => { state.editContact = false; toast("Контакт сохранён"); render(); });
+      document.getElementById("del-demo")?.addEventListener("click", () => toast("Запросит подтверждение удаления"));
+    }
+
+    function render() {
+      const variants = META[state.mod];
+      if (!variants.some((v) => v.id === state.variant)) state.variant = "a";
+      document.getElementById("vtabs").innerHTML = variants.map((v) =>
+        `<button type="button" class="vtab ${v.id === state.variant ? "active" : ""}" data-variant="${v.id}">${v.label}</button>`
+      ).join("");
+      document.getElementById("summary-strip").innerHTML = variants.find((v) => v.id === state.variant).summary;
+      document.querySelectorAll(".mod-btn").forEach((b) => b.classList.toggle("active", b.dataset.mod === state.mod));
+      document.querySelectorAll(".vtab").forEach((b) => b.addEventListener("click", () => { state.variant = b.dataset.variant; render(); }));
+      if (state.mod === "compose") renderCompose();
+      else renderContacts();
+    }
+
+    document.querySelectorAll(".mod-btn").forEach((b) => b.addEventListener("click", () => {
+      state.mod = b.dataset.mod;
+      state.variant = "a";
+      render();
+    }));
+
+    document.getElementById("toggle-theme").addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      document.getElementById("toggle-theme").textContent = next === "dark" ? "Светлая тема" : "Тёмная тема";
+    });
+
+    render();
+  </script>
+</body>
+</html>

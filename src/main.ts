@@ -77,6 +77,8 @@ const dRecipientsMore = document.querySelector<HTMLButtonElement>("#d-recipients
 const dRecipientsCopy = document.querySelector<HTMLButtonElement>("#d-recipients-copy");
 const dCcRow = document.querySelector<HTMLElement>("#d-cc");
 const dCcList = document.querySelector<HTMLElement>("#d-cc-list");
+const rcptToggle = document.querySelector<HTMLButtonElement>("#rcpt-toggle");
+const rcptDetails = document.querySelector<HTMLElement>("#rcpt-details");
 const dSubject = document.querySelector<HTMLElement>("#d-subject");
 const dDate = document.querySelector<HTMLElement>("#d-date");
 const bodyStatus = document.querySelector<HTMLElement>("#body-status");
@@ -84,6 +86,10 @@ const bodyText = document.querySelector<HTMLElement>("#body-text");
 const bodyFrame = document.querySelector<HTMLIFrameElement>("#body-frame");
 const imagesBtn = document.querySelector<HTMLButtonElement>("#images-btn");
 const attachList = document.querySelector<HTMLElement>("#body-attachments");
+const attachJump = document.querySelector<HTMLButtonElement>("#attach-jump");
+const attachJumpLabel = document.querySelector<HTMLElement>("#attach-jump-label");
+const listFolderTitle = document.querySelector<HTMLElement>("#list-folder-title");
+const listFolderSub = document.querySelector<HTMLElement>("#list-folder-sub");
 const replyBtn = document.querySelector<HTMLButtonElement>("#reply-btn");
 const replyAllBtn = document.querySelector<HTMLButtonElement>("#reply-all-btn");
 const forwardBtn = document.querySelector<HTMLButtonElement>("#forward-btn");
@@ -367,6 +373,8 @@ function splitList(value: string): string[] {
 }
 
 function renderCategories(): void {
+  const catCount = document.getElementById("sn-cat-count");
+  if (catCount) catCount.textContent = settingsData ? String(settingsData.categories.length) : "";
   const list = document.getElementById("cat-list");
   if (!list || !settingsData) return;
   list.innerHTML = "";
@@ -447,9 +455,21 @@ function openCategoryEditor(index: number | null): void {
   if (subjEl) subjEl.value = c.rules.subject_contains.join(", ");
   const del = document.getElementById("cat-delete") as HTMLButtonElement | null;
   if (del) del.disabled = index === null;
+  syncCatBadgePreview();
   editor.classList.remove("hidden");
   renderCategories();
   nameEl?.focus();
+}
+
+function syncCatBadgePreview(): void {
+  const prev = document.getElementById("cat-badge-preview");
+  if (!prev) return;
+  const nameEl = document.getElementById("cat-name") as HTMLInputElement | null;
+  const colorEl = document.getElementById("cat-color") as HTMLInputElement | null;
+  const color = /^#[0-9a-f]{6}$/i.test(colorEl?.value ?? "") ? colorEl!.value : "#60cdff";
+  prev.textContent = (nameEl?.value ?? "").trim() || "Категория";
+  prev.style.color = color;
+  prev.style.background = `${color}22`;
 }
 
 function closeCategoryEditor(): void {
@@ -560,6 +580,8 @@ function signaturePreview(text: string): string {
 
 /** Раздел «Подписи»: список ящиков и то, что в них подставляется. */
 function renderSignatures(): void {
+  const sigCount = document.getElementById("sn-sig-count");
+  if (sigCount) sigCount.textContent = accounts.length ? String(accounts.length) : "";
   const box = document.getElementById("sig-accounts");
   if (!box) return;
   box.innerHTML = "";
@@ -970,11 +992,23 @@ function attachActions(uid: number, a: AttachmentInfo): HTMLElement {
   return acts;
 }
 
+function formatFilesCount(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${n} файл ↓`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} файла ↓`;
+  return `${n} файлов ↓`;
+}
+
 function renderAttachments(res: BodyPayload | null): void {
   if (!attachList) return;
   attachList.innerHTML = "";
   const items = res?.attachments ?? [];
   attachList.classList.toggle("hidden", items.length === 0);
+  if (attachJump) {
+    attachJump.classList.toggle("hidden", items.length === 0);
+    if (attachJumpLabel) attachJumpLabel.textContent = formatFilesCount(items.length);
+  }
   if (!res || items.length === 0) return;
 
   const total = items.reduce((sum, a) => sum + a.size, 0);
@@ -2339,11 +2373,27 @@ function sumTotal(accountId: string): number {
   return sum;
 }
 
+function updateListHeader(): void {
+  if (!listFolderTitle && !listFolderSub) return;
+  const rawName = currentFolder ? splitFolderKey(currentFolder).name : "INBOX";
+  const label = folderDisplay(rawName) || "Входящие";
+  if (listFolderTitle) listFolderTitle.textContent = label;
+  if (listFolderSub) {
+    const total = totalsByFolder.get(currentFolder) ?? folderTotals.total ?? currentMessages.length;
+    const unread = unreadByFolder.get(currentFolder) ?? 0;
+    const parts: string[] = [];
+    if (total > 0) parts.push(String(total));
+    if (unread > 0) parts.push(`${unread} новых`);
+    listFolderSub.textContent = parts.join(" · ");
+  }
+}
+
 /** Локальная правка цифры (после «прочитано/непрочитано»). */
 function bumpUnread(folder: string, delta: number): void {
   const cur = unreadByFolder.get(folder) ?? 0;
   unreadByFolder.set(folder, Math.max(0, cur + delta));
   renderFolders(lastFolders);
+  updateListHeader();
 }
 
 /** Локальная правка «всего» (TASK-021). */
@@ -2570,6 +2620,7 @@ async function selectFolder(name: string): Promise<void> {
     .forEach((el) => el.classList.toggle("selected", el.dataset.folder === name));
   const label = folderDisplay(splitFolderKey(name).name);
   trashActions?.classList.toggle("hidden", !isTrashFolder(label));
+  updateListHeader();
   if (statusMail) statusMail.textContent = `почта: папка «${label}», загрузка…`;
   scheduleSkeleton();
 
@@ -2973,6 +3024,8 @@ function openCompose(prefill?: {
   if (composeTo) composeTo.value = prefill?.to ?? "";
   if (composeCc) composeCc.value = prefill?.cc ?? "";
   if (composeBcc) composeBcc.value = prefill?.bcc ?? "";
+  setComposeExtraRow("cc", Boolean(prefill?.cc?.trim()));
+  setComposeExtraRow("bcc", Boolean(prefill?.bcc?.trim()));
   if (composeSubject) composeSubject.value = prefill?.subject ?? "";
   if (prefill?.bodyHtml) setComposeHtml(prefill.bodyHtml);
   else if ((prefill?.body ?? "").includes("<")) setComposeHtml(prefill?.body ?? "");
@@ -3224,7 +3277,17 @@ async function sendCompose(): Promise<void> {
   queueSend(payload);
 }
 
-/** Кнопки форматирования письма (TASK-042). */
+function setComposeExtraRow(kind: "cc" | "bcc", open: boolean): void {
+  const row = document.querySelector<HTMLElement>(`.cf-${kind}-row`);
+  const btn = document.getElementById(`compose-tgl-${kind}`);
+  row?.classList.toggle("hidden", !open);
+  if (btn) {
+    btn.classList.toggle("on", open);
+    btn.setAttribute("aria-expanded", String(open));
+  }
+}
+
+/** Кнопки форматирования письма (TASK-042) и переключатели Копия / Скрытая (Вариант A). */
 function initComposeFormatting(): void {
   document.querySelectorAll<HTMLButtonElement>(".cf-toolbar button[data-cmd]").forEach((btn) => {
     btn.addEventListener("mousedown", (e) => e.preventDefault());
@@ -3241,6 +3304,15 @@ function initComposeFormatting(): void {
     if (!url) return;
     composeBody?.focus();
     document.execCommand("createLink", false, url);
+  });
+  (["cc", "bcc"] as const).forEach((kind) => {
+    const btn = document.getElementById(`compose-tgl-${kind}`);
+    btn?.addEventListener("click", () => {
+      const row = document.querySelector<HTMLElement>(`.cf-${kind}-row`);
+      const nextOpen = row?.classList.contains("hidden") ?? false;
+      setComposeExtraRow(kind, nextOpen);
+      if (nextOpen) (kind === "cc" ? composeCc : composeBcc)?.focus();
+    });
   });
   composeBody?.addEventListener("paste", (e) => {
     e.preventDefault();
@@ -4622,7 +4694,7 @@ function initLayout(): void {
         const t = ev.target as HTMLElement;
         if (t.closest("button, input, a, select, textarea, iframe")) return;
         const stripped = el.classList.contains("strip") || el.classList.contains("plate");
-        if (!stripped && !t.closest(".pane-head")) return;
+        if (!stripped && !t.closest(".pane-head, .pane-drag")) return;
         ev.preventDefault();
         startPanelDrag(pid, ev);
       });
@@ -4767,9 +4839,16 @@ function initLayout(): void {
   renderStructure();
 }
 
+type ListFilter = "all" | "unread" | "flagged" | "attachments";
+let listFilter: ListFilter = "all";
+
 function visibleMessages(): MessageHeader[] {
-  if (!searchQuery) return currentMessages;
-  return currentMessages.filter(
+  let items = currentMessages;
+  if (listFilter === "unread") items = items.filter((m) => !m.seen);
+  else if (listFilter === "flagged") items = items.filter((m) => m.flagged);
+  else if (listFilter === "attachments") items = items.filter((m) => Boolean(m.has_attachments));
+  if (!searchQuery) return items;
+  return items.filter(
     (m) =>
       m.subject.toLowerCase().includes(searchQuery) ||
       m.from.toLowerCase().includes(searchQuery),
@@ -5497,6 +5576,9 @@ function renderGlobalHits(): void {
 /** Текст пустого списка: distinguishes «пусто» и «сервер не отдал письма» — TASK-034. */
 function emptyListText(): string {
   if (searchQuery) return "Сорока ничего не нашла";
+  if (listFilter !== "all" && currentMessages.length > 0) {
+    return "По выбранному фильтру писем нет";
+  }
   if (folderTotals.total > 0 && folderTotals.fetched === 0) {
     return `На сервере ${folderTotals.total} писем, но сервер не отдал их содержимое — нажмите «Обновить» позже`;
   }
@@ -5696,6 +5778,7 @@ function toggleThread(key: string): void {
 function renderMessages(): void {
   if (!messagesList || !messagesEmpty) return;
   clearSkeleton();
+  updateListHeader();
   const items = sortedMessages();
   messagesList.innerHTML = "";
   messagesEmpty.textContent = emptyListText();
@@ -5910,6 +5993,18 @@ function renderRecipientList(container: HTMLElement | null, all: string[], limit
   if (row) row.classList.toggle("hidden", all.length === 0);
 }
 
+let rcptDetailsOpen = false;
+
+function syncRcptDisclosure(hasAny: boolean): void {
+  if (rcptToggle) {
+    rcptToggle.classList.toggle("hidden", !hasAny);
+    rcptToggle.setAttribute("aria-expanded", String(rcptDetailsOpen));
+  }
+  if (rcptDetails) {
+    rcptDetails.classList.toggle("hidden", !hasAny || !rcptDetailsOpen);
+  }
+}
+
 function renderRecipients(to: string, cc: string): void {
   const toList = splitAddrList(to);
   const ccList = splitAddrList(cc);
@@ -5924,10 +6019,20 @@ function renderRecipients(to: string, cc: string): void {
     dRecipientsMore.textContent = recipientsExpanded ? "свернуть" : `+${extra}`;
   }
   if (dRecipientsCopy) dRecipientsCopy.classList.toggle("hidden", toList.length === 0);
+  const hasAny = toList.length > 0 || ccList.length > 0;
+  if (rcptToggle && hasAny) {
+    const previewTo = toList.slice(0, 2).join(", ") + (toList.length > 2 ? ` +${toList.length - 2}` : "");
+    const parts: string[] = [];
+    if (toList.length > 0) parts.push(`Кому: ${previewTo}`);
+    if (ccList.length > 0) parts.push(`Копия: ${ccList.length}`);
+    rcptToggle.textContent = `${parts.join(" · ")} ${rcptDetailsOpen ? "▴" : "▾"}`;
+  }
+  syncRcptDisclosure(hasAny);
 }
 
 async function ensureRecipients(m: MessageHeader): Promise<void> {
   recipientsExpanded = false;
+  rcptDetailsOpen = false;
   const cached = recipientsCache.get(m.uid);
   if (cached) {
     renderRecipients(cached.to, cached.cc);
@@ -5951,6 +6056,12 @@ async function ensureRecipients(m: MessageHeader): Promise<void> {
 }
 
 function initRecipientControls(): void {
+  rcptToggle?.addEventListener("click", () => {
+    rcptDetailsOpen = !rcptDetailsOpen;
+    const text = (rcptToggle.textContent ?? "").replace(/\s*[▴▾]$/, "");
+    rcptToggle.textContent = `${text} ${rcptDetailsOpen ? "▴" : "▾"}`;
+    syncRcptDisclosure(true);
+  });
   dRecipientsMore?.addEventListener("click", () => {
     recipientsExpanded = !recipientsExpanded;
     renderRecipientList(dRecipientsList, recipientsAll, 2, dRecipients);
@@ -5965,6 +6076,9 @@ function initRecipientControls(): void {
       () => showToast("Адреса скопированы"),
       () => showToast("Не удалось скопировать адреса"),
     );
+  });
+  attachJump?.addEventListener("click", () => {
+    attachList?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 }
 
@@ -6542,10 +6656,35 @@ async function initReaderWindow(): Promise<void> {
     } as MessageHeader);
   await readerShow(initial);
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") void getCurrentWindow().close();
+    if (e.key === "Escape") {
+      const more = document.getElementById("reader-more");
+      if (more && !more.classList.contains("hidden")) {
+        more.classList.add("hidden");
+        return;
+      }
+      void getCurrentWindow().close();
+    }
     if ((e.altKey || e.ctrlKey) && e.key === "ArrowDown") void readerNav(1);
     if ((e.altKey || e.ctrlKey) && e.key === "ArrowUp") void readerNav(-1);
   });
+}
+
+function updateReaderNav(): void {
+  const pos = document.getElementById("reader-pos");
+  const prev = document.getElementById("reader-prev") as HTMLButtonElement | null;
+  const next = document.getElementById("reader-next") as HTMLButtonElement | null;
+  const total = readerList.length;
+  if (pos) {
+    if (total > 0 && readerIndex >= 0) {
+      pos.textContent = `${readerIndex + 1} из ${total}`;
+      pos.classList.remove("hidden");
+    } else {
+      pos.textContent = "";
+      pos.classList.add("hidden");
+    }
+  }
+  if (prev) prev.disabled = total === 0 || readerIndex <= 0;
+  if (next) next.disabled = total === 0 || readerIndex < 0 || readerIndex >= total - 1;
 }
 
 async function readerShow(m: MessageHeader): Promise<void> {
@@ -6559,6 +6698,8 @@ async function readerShow(m: MessageHeader): Promise<void> {
   if (barName) barName.textContent = `POS Mail — ${m.subject}`.slice(0, 80);
   details?.classList.remove("hidden");
   messageEmpty?.classList.add("hidden");
+  updateReaderNav();
+  void ensureRecipients(m);
   await loadBody(m.uid);
 }
 
@@ -6635,32 +6776,84 @@ async function saveEmlCurrent(): Promise<void> {
 
 function buildReaderActions(): void {
   if (document.getElementById("reader-actions")) return;
-  const details = document.getElementById("message-details");
-  if (!details) return;
+  const detailsEl = document.getElementById("message-details");
+  if (!detailsEl) return;
   const bar = document.createElement("div");
   bar.id = "reader-actions";
   bar.className = "reader-actions";
-  const mk = (label: string, title: string, fn: () => void, cls = ""): HTMLButtonElement => {
+
+  const svg = (inner: string): string =>
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+
+  const mk = (
+    label: string,
+    title: string,
+    fn: () => void,
+    opts?: { cls?: string; id?: string; icon?: string },
+  ): HTMLButtonElement => {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = label;
+    if (opts?.id) b.id = opts.id;
     b.title = title;
-    if (cls) b.className = cls;
+    if (opts?.cls) b.className = opts.cls;
+    if (opts?.icon) {
+      b.innerHTML = svg(opts.icon);
+      if (label) {
+        const span = document.createElement("span");
+        span.textContent = label;
+        b.append(span);
+      }
+    } else {
+      b.textContent = label;
+    }
     b.addEventListener("click", fn);
     return b;
   };
-  bar.append(
-    mk("‹", "Предыдущее письмо (Alt+↑)", () => void readerNav(-1), "reader-nav"),
-    mk("›", "Следующее письмо (Alt+↓)", () => void readerNav(1), "reader-nav"),
-    mk("Ответить", "Ответить", () => void readerCompose("reply"), "primary"),
-    mk("Ответить всем", "Ответить всем", () => void readerComposeAll()),
-    mk("Переслать", "Переслать", () => void readerCompose("forward")),
-    mk("Удалить", "В корзину", () => void readerMove("trash")),
-    mk("Спам", "В спам", () => void readerMove("spam")),
-    mk("Непрочитано", "Пометить непрочитанным", () => void readerMarkUnread()),
-    mk("Печать", "Печать письма", () => window.print()),
-    mk("Скачать .eml", "Сохранить письмо как .eml в «Загрузки»", () => void saveEmlCurrent()),
+
+  const sep = (): HTMLSpanElement => {
+    const s = document.createElement("span");
+    s.className = "ra-sep";
+    s.setAttribute("aria-hidden", "true");
+    return s;
+  };
+
+  // Навигация по списку писем со счётчиком
+  const navGroup = document.createElement("div");
+  navGroup.className = "ra-group ra-nav-group";
+  const prevBtn = mk("", "Предыдущее письмо (Alt+↑)", () => void readerNav(-1), {
+    id: "reader-prev",
+    cls: "reader-nav",
+    icon: `<path d="m15 18-6-6 6-6"/>`,
+  });
+  const posEl = document.createElement("span");
+  posEl.id = "reader-pos";
+  posEl.className = "ra-pos hidden";
+  const nextBtn = mk("", "Следующее письмо (Alt+↓)", () => void readerNav(1), {
+    id: "reader-next",
+    cls: "reader-nav",
+    icon: `<path d="m9 18 6-6-6-6"/>`,
+  });
+  navGroup.append(prevBtn, posEl, nextBtn);
+
+  // Основные действия ответа
+  const replyGroup = document.createElement("div");
+  replyGroup.className = "ra-group";
+  replyGroup.append(
+    mk("Ответить", "Ответить", () => void readerCompose("reply"), {
+      cls: "primary",
+      icon: `<path d="M9 14 4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 6 6v2"/>`,
+    }),
+    mk("Всем", "Ответить всем", () => void readerComposeAll(), {
+      icon: `<path d="m7 14-5-5 5-5"/><path d="m12 14-5-5 5-5"/><path d="M12 9h5a5 5 0 0 1 5 5v2"/>`,
+    }),
+    mk("Переслать", "Переслать", () => void readerCompose("forward"), {
+      icon: `<path d="m15 14 5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0-6 6v2"/>`,
+    }),
   );
+
+  // Организация и удаление
+  const manageGroup = document.createElement("div");
+  manageGroup.className = "ra-group";
   const pick = document.createElement("select");
   pick.id = "reader-move-select";
   pick.title = "Перенести в папку";
@@ -6692,8 +6885,60 @@ function buildReaderActions(): void {
       })
       .catch((err) => showToast(`Не получилось: ${String(err)}`));
   });
-  bar.append(pick);
-  details.before(bar);
+  manageGroup.append(
+    pick,
+    mk("Непрочитано", "Пометить непрочитанным", () => void readerMarkUnread(), {
+      icon: `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>`,
+    }),
+    mk("Спам", "В спам", () => void readerMove("spam"), {
+      cls: "ra-danger",
+      icon: `<path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="M12 8v4M12 16h.01"/>`,
+    }),
+    mk("В корзину", "Удалить в корзину", () => void readerMove("trash"), {
+      cls: "ra-danger",
+      icon: `<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>`,
+    }),
+  );
+
+  // Правое меню второстепенных действий («⋯»)
+  const rightGroup = document.createElement("div");
+  rightGroup.className = "ra-right";
+  const moreWrap = document.createElement("div");
+  moreWrap.id = "reader-more-wrap";
+  moreWrap.className = "msg-more-wrap";
+  const moreBtn = document.createElement("button");
+  moreBtn.id = "reader-more-btn";
+  moreBtn.type = "button";
+  moreBtn.className = "msg-more-btn ra-more-btn";
+  moreBtn.title = "Ещё действия";
+  moreBtn.setAttribute("aria-haspopup", "menu");
+  moreBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
+  const moreMenu = document.createElement("div");
+  moreMenu.id = "reader-more";
+  moreMenu.className = "msg-more hidden";
+  moreMenu.setAttribute("role", "menu");
+  const printItem = mk("Печать письма", "Печать письма", () => {
+    moreMenu.classList.add("hidden");
+    window.print();
+  });
+  const emlItem = mk("Скачать .eml", "Сохранить письмо как .eml в «Загрузки»", () => {
+    moreMenu.classList.add("hidden");
+    void saveEmlCurrent();
+  });
+  moreMenu.append(printItem, emlItem);
+  moreBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    moreMenu.classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (!moreWrap.contains(e.target as Node)) moreMenu.classList.add("hidden");
+  });
+  moreWrap.append(moreBtn, moreMenu);
+  rightGroup.append(moreWrap);
+
+  bar.append(navGroup, sep(), replyGroup, sep(), manageGroup, rightGroup);
+  detailsEl.before(bar);
+  updateReaderNav();
 }
 
 function initReaderGeometry(): void {
@@ -6868,6 +7113,10 @@ function applyTheme(theme: ThemeName, persist = true): void {
   }
   // Mica/Acrylic и системный заголовок окна — в тон теме
   void invoke("set_window_theme", { dark: theme === "dark" }).catch(() => undefined);
+  const lightBtn = document.getElementById("sn-theme-light");
+  const darkBtn = document.getElementById("sn-theme-dark");
+  lightBtn?.classList.toggle("active", theme === "light");
+  darkBtn?.classList.toggle("active", theme === "dark");
   // TASK-061: цвета категорий зависят от темы — перерисовываем список и разбор.
   if (currentMessages.length > 0) renderMessages();
   if (currentMessage) renderAnalysisCard(analyses.get(currentMessage.uid) ?? null);
@@ -7278,6 +7527,13 @@ async function renderAiSettings(): Promise<void> {
   if (!status) return;
   try {
     const st = await invoke<GigachatStatus>("gigachat_status");
+    const dot = document.getElementById("sn-ai-dot");
+    const wrap = document.getElementById("gc-status-wrap");
+    const connected = st.source === "env" || st.source === "file";
+    dot?.classList.toggle("ok", connected);
+    dot?.classList.toggle("warn", !connected);
+    wrap?.classList.toggle("ok", connected);
+    wrap?.classList.toggle("warn", !connected);
     if (st.source === "env") {
       status.textContent =
         "Ключ задан переменной окружения SOROKA_GIGACHAT_KEY — она важнее файла. Здесь можно сохранить резервный ключ.";
@@ -7481,11 +7737,75 @@ function initSettingsUi(): void {
     if (input) input.type = gcShow.checked ? "text" : "password";
   });
   document.getElementById("cat-add")?.addEventListener("click", () => openCategoryEditor(null));
+  document.getElementById("cat-name")?.addEventListener("input", syncCatBadgePreview);
+  document.getElementById("cat-color")?.addEventListener("input", syncCatBadgePreview);
   document.getElementById("cat-save")?.addEventListener("click", () => void saveCategory());
   document.getElementById("cat-cancel")?.addEventListener("click", () => closeCategoryEditor());
   document.getElementById("cat-delete")?.addEventListener("click", () => void deleteCategory());
   document.getElementById("prompts-save")?.addEventListener("click", () => void savePrompts());
   document.getElementById("prompts-reset")?.addEventListener("click", () => void resetAllSettings());
+  document.getElementById("sn-search")?.addEventListener("input", (e) => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    document.querySelectorAll<HTMLElement>(".settings-nav .sn-item").forEach((item) => {
+      const match = !q || (item.textContent ?? "").toLowerCase().includes(q);
+      item.classList.toggle("hidden", !match);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-set-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const t = btn.dataset.setTheme === "light" ? "light" : "dark";
+      applyTheme(t);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("#prompt-tabs .sv-ptab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const key = tab.dataset.ptab;
+      if (!key) return;
+      document.querySelectorAll<HTMLButtonElement>("#prompt-tabs .sv-ptab").forEach((t) => {
+        t.classList.toggle("active", t === tab);
+      });
+      document.querySelectorAll<HTMLElement>("#view-prompts .prompt-panel").forEach((p) => {
+        p.classList.toggle("hidden", p.dataset.ppanel !== key);
+      });
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("#view-prompts .sv-vchip[data-insert]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const panel = chip.closest(".prompt-panel");
+      const ta = panel?.querySelector<HTMLTextAreaElement>("textarea");
+      const token = chip.dataset.insert ?? "";
+      if (!ta || !token) return;
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? ta.value.length;
+      ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+      ta.focus();
+      ta.setSelectionRange(start + token.length, start + token.length);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-copy-target]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.copyTarget ?? "";
+      const txt = document.getElementById(id)?.textContent?.trim() ?? "";
+      if (!txt) return;
+      void navigator.clipboard.writeText(txt).then(
+        () => showToast("Путь скопирован"),
+        () => showToast("Не удалось скопировать путь"),
+      );
+    });
+  });
+  const syncServerSummary = (): void => {
+    const el = document.getElementById("settings-servers-summary");
+    if (!el) return;
+    const ih = (document.getElementById("settings-imap-host") as HTMLInputElement | null)?.value.trim() ?? "";
+    const ip = (document.getElementById("settings-imap-port") as HTMLInputElement | null)?.value.trim() ?? "";
+    const sh = (document.getElementById("settings-smtp-host") as HTMLInputElement | null)?.value.trim() ?? "";
+    const sp = (document.getElementById("settings-smtp-port") as HTMLInputElement | null)?.value.trim() ?? "";
+    el.textContent = ih ? `${ih}:${ip || "993"} · ${sh || "smtp"}:${sp || "465"} ▾` : "автоподстановка ▾";
+  };
+  ["settings-imap-host", "settings-imap-port", "settings-smtp-host", "settings-smtp-port"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", syncServerSummary);
+  });
+  syncServerSummary();
   initSignatureEditor();
   trashBtn?.addEventListener("click", () => void deleteCurrent());
   notspamBtn?.addEventListener("click", () => void notSpamCurrent());
@@ -7607,10 +7927,10 @@ function initMessageHotkeys(): void {
     "г": "u",
     ".": "/",
   };
-  document.querySelector<HTMLElement>("#message-list .pane-head h2")?.setAttribute(
-    "title",
-    "j / k — по списку, Enter — открыть, r — ответить, s — важное, e — в корзину, u — проверить почту, / — поиск",
-  );
+  const hotkeyHint =
+    "j / k — по списку, Enter — открыть, r — ответить, s — важное, e — в корзину, u — проверить почту, / — поиск";
+  document.querySelector<HTMLElement>("#message-list .pane-head h2")?.setAttribute("title", hotkeyHint);
+  listFolderTitle?.setAttribute("title", hotkeyHint);
   document.addEventListener("keydown", (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     if (isTypingTarget(e.target) || modalOpen()) return;
@@ -7992,7 +8312,7 @@ function renderContactGroups(): void {
   };
   row("Все контакты", "", contacts.length);
   if (correspondence.length > 0) row("Из переписки", "__mail", correspondence.length);
-  for (const g of allGroups()) row(g.name, g.name);
+  for (const g of allGroups()) row(g.name, g.name, g.count);
 }
 
 async function loadContacts(): Promise<void> {
@@ -8036,7 +8356,16 @@ function contactRow(c: Contact, index: number): HTMLLIElement {
   em.className = "c-mail";
   em.textContent = c.email;
   body.append(nm, em);
-  li.append(av, body);
+  const qwrite = document.createElement("button");
+  qwrite.type = "button";
+  qwrite.className = "c-row-write";
+  qwrite.title = `Написать: ${c.email}`;
+  qwrite.textContent = "Написать";
+  qwrite.addEventListener("click", (e) => {
+    e.stopPropagation();
+    writeToEmail(c.email);
+  });
+  li.append(av, body, qwrite);
   li.addEventListener("click", () => openContactCard(c, index, false));
   li.addEventListener("dblclick", () => writeToEmail(c.email));
   return li;
@@ -8134,18 +8463,37 @@ function renderCardFields(c: Contact | null): void {
   if (!dl) return;
   dl.innerHTML = "";
   if (!c) return;
-  const add = (key: string, value: string): void => {
+  const add = (key: string, value: string, copyable = false): void => {
     if (!value.trim()) return;
     const dt = document.createElement("dt");
     dt.textContent = key;
     const dd = document.createElement("dd");
-    dd.textContent = value;
+    if (copyable) {
+      dd.className = "cc-dd-copy";
+      const val = document.createElement("span");
+      val.textContent = value;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cc-copy-btn";
+      btn.title = `Скопировать ${key.toLowerCase()}`;
+      btn.textContent = "Копировать";
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        void navigator.clipboard
+          ?.writeText(value)
+          .then(() => showToast(`Скопировано: ${value}`))
+          .catch(() => showToast("Не удалось скопировать"));
+      });
+      dd.append(val, btn);
+    } else {
+      dd.textContent = value;
+    }
     dl.append(dt, dd);
   };
-  add("E-mail", c.email);
+  add("E-mail", c.email, true);
   add("Организация", c.organization);
   add("Должность", c.position);
-  add("Телефон", c.phone);
+  add("Телефон", c.phone, true);
   add("Группы", c.groups);
   add("Заметки", c.notes);
   if (dl.children.length === 0) {
@@ -9018,10 +9366,29 @@ window.addEventListener("DOMContentLoaded", () => {
     e.stopPropagation();
     msgMore?.classList.toggle("hidden");
   });
+  msgMore?.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("button")) {
+      msgMore.classList.add("hidden");
+    }
+  });
   document.addEventListener("click", (e) => {
     if (!(e.target as HTMLElement).closest("#msg-more, #msg-more-btn")) {
       msgMore?.classList.add("hidden");
     }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") msgMore?.classList.add("hidden");
+  });
+  document.querySelectorAll<HTMLButtonElement>("#list-filters button[data-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = btn.dataset.filter as ListFilter | undefined;
+      if (!next) return;
+      listFilter = next;
+      document
+        .querySelectorAll<HTMLButtonElement>("#list-filters button[data-filter]")
+        .forEach((b) => b.classList.toggle("active", b === btn));
+      renderMessages();
+    });
   });
   void listen<PendingPayload>("compose-send", (e) => {
     queueSend(e.payload);

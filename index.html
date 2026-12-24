@@ -20,33 +20,15 @@
       <div class="tb-find">
         <div class="tb-search">
           <div class="search-field">
+            <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input id="search-box" type="text" placeholder="Поиск по письмам…  ( / )" autocomplete="off" />
             <button id="search-clear" class="hidden" type="button" title="Очистить поиск">✕</button>
-          </div>
-        </div>
-        <div class="tb-tools">
-          <div class="search-tools">
             <div id="scope-wrap">
               <button id="scope-btn" type="button" title="Где искать: в этой папке или во всех папках">в папке</button>
               <div id="scope-menu" class="dd-menu hidden" role="menu">
                 <button type="button" data-scope="folder">В этой папке</button>
                 <button type="button" data-scope="all">Во всех папках</button>
                 <button type="button" data-scope="accounts">Во всех ящиках</button>
-              </div>
-            </div>
-            <button id="refresh-btn" type="button" title="Обновить папку (Ctrl+R)">⟳</button>
-            <button id="select-all" type="button" title="Выделить все письма (Ctrl+A)">✓</button>
-            <div id="sort-wrap">
-              <button id="sort-btn" type="button" title="Сортировка и группировка" aria-haspopup="menu">⇅</button>
-              <div id="sort-menu" class="dd-menu hidden" role="menu">
-                <div class="sm-title">Сортировка</div>
-                <button type="button" data-sort="date_desc">Сначала новые</button>
-                <button type="button" data-sort="date_asc">Сначала старые</button>
-                <div class="sm-sep"></div>
-                <div class="sm-title">Группировать</div>
-                <button type="button" data-group="date">По датам</button>
-                <button type="button" data-group="category">По категориям</button>
-                <button type="button" data-group="none">Без группировки</button>
               </div>
             </div>
           </div>
@@ -88,43 +70,88 @@
       <aside id="folder-tree" class="pane">
         <div class="pane-head">
           <h2>Папки</h2>
-          <button class="pane-fold" id="fold-folders" type="button" title="Свернуть панель">⟨</button>
         </div>
         <button class="pane-expand" id="expand-folders" type="button" title="Развернуть панель папок">›</button>
         <div class="pane-content">
-          <div class="compose-row">
-            <button id="compose-btn" class="btn-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Написать</button>
+          <div class="compose-row pane-drag">
+            <button id="compose-btn" class="btn-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Написать</button>
             <button id="check-mail-btn" class="btn-check" type="button" title="Проверить почту во всех ящиках (u)">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.7 2.2v3.2h-3.2"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+            </button>
+            <button class="pane-fold inline-fold" id="fold-folders" type="button" title="Свернуть панель папок">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
             </button>
           </div>
-          <ul id="folder-list" class="list"></ul>
-          <p id="folder-empty" class="placeholder">Нажмите «Проверить почту»</p>
-          <button id="add-account" class="add-account" type="button" title="Добавить ещё один почтовый ящик">＋ Добавить ящик</button>
+          <div class="folders-scroll">
+            <ul id="folder-list" class="list"></ul>
+            <p id="folder-empty" class="placeholder">Нажмите «Проверить почту»</p>
+          </div>
+          <div class="folders-foot">
+            <button id="add-account" class="add-account" type="button" title="Добавить ещё один почтовый ящик">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Добавить ящик</span>
+            </button>
+          </div>
         </div>
       </aside>
 
       <section id="message-list" class="pane">
         <div class="pane-head">
           <h2>Письма</h2>
-          <button class="pane-fold" id="fold-list" type="button" title="Свернуть список">⟨</button>
         </div>
         <button class="pane-expand" id="expand-list" type="button" title="Развернуть список">›</button>
         <div class="pane-content">
-          <div class="list-head">
-
+          <div class="list-head pane-drag">
+            <div class="list-head-row">
+              <div class="list-title-wrap">
+                <span id="list-folder-title" class="list-title">Входящие</span>
+                <span id="list-folder-sub" class="list-sub"></span>
+              </div>
+              <div class="list-tools">
+                <button id="refresh-btn" class="tool-ic" type="button" title="Обновить папку (Ctrl+R)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+                </button>
+                <button id="select-all" class="tool-ic" type="button" title="Выделить все письма (Ctrl+A)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l4 4L18 6"/><path d="M12 16l2 2 6-6"/></svg>
+                </button>
+                <div id="sort-wrap">
+                  <button id="sort-btn" class="tool-ic" type="button" title="Сортировка и группировка" aria-haspopup="menu">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></svg>
+                  </button>
+                  <div id="sort-menu" class="dd-menu hidden" role="menu">
+                    <div class="sm-title">Сортировка</div>
+                    <button type="button" data-sort="date_desc">Сначала новые</button>
+                    <button type="button" data-sort="date_asc">Сначала старые</button>
+                    <div class="sm-sep"></div>
+                    <div class="sm-title">Группировать</div>
+                    <button type="button" data-group="date">По датам</button>
+                    <button type="button" data-group="category">По категориям</button>
+                    <button type="button" data-group="none">Без группировки</button>
+                  </div>
+                </div>
+                <button class="pane-fold inline-fold" id="fold-list" type="button" title="Свернуть список">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+              </div>
+            </div>
+            <div id="list-filters" class="filter-row" role="tablist" aria-label="Фильтр писем">
+              <button class="fchip active" type="button" data-filter="all">Все</button>
+              <button class="fchip" type="button" data-filter="unread">Непрочитанные</button>
+              <button class="fchip" type="button" data-filter="flagged">Важные</button>
+              <button class="fchip" type="button" data-filter="attachments">С вложениями</button>
+            </div>
             <div id="trash-actions" class="list-actions hidden">
               <button id="empty-trash" type="button" title="Удалить все письма из корзины">🗑 Очистить корзину</button>
             </div>
-          </div>
-          <div id="bulk-bar" class="bulk-bar hidden">
-            <span id="bulk-count" class="bulk-count"></span>
-            <button type="button" data-bulk="trash" title="Перенести выбранные письма в корзину">🗑 В корзину</button>
-            <button type="button" data-bulk="seen" title="Пометить прочитанными">Прочитано</button>
-            <button type="button" data-bulk="unseen" title="Пометить непрочитанными">Непрочитано</button>
-            <button type="button" data-bulk="flag" title="Пометить важными">⚑</button>
-            <button type="button" data-bulk="unflag" title="Снять «важное»">Снять ⚑</button>
-            <button type="button" data-bulk="clear" title="Снять выделение">✕</button>
+            <div id="bulk-bar" class="bulk-bar hidden">
+              <span id="bulk-count" class="bulk-count"></span>
+              <button type="button" data-bulk="trash" title="Перенести выбранные письма в корзину">В корзину</button>
+              <button type="button" data-bulk="seen" title="Пометить прочитанными">Прочитано</button>
+              <button type="button" data-bulk="unseen" title="Пометить непрочитанными">Непрочитано</button>
+              <button type="button" data-bulk="flag" title="Пометить важными">⚑</button>
+              <button type="button" data-bulk="unflag" title="Снять «важное»">Снять ⚑</button>
+              <button type="button" data-bulk="clear" title="Снять выделение">✕</button>
+            </div>
           </div>
           <ul id="messages" class="list"></ul>
           <p id="messages-empty" class="placeholder">Сорока ещё в полёте — писем нет</p>
@@ -134,49 +161,66 @@
       <section id="message-view" class="pane">
         <div class="pane-head">
           <h2>Письмо</h2>
-          <button class="pane-fold" id="fold-reading" type="button" title="Свернуть панель">⟨</button>
         </div>
         <button class="pane-expand" id="expand-reading" type="button" title="Развернуть панель">›</button>
         <div class="pane-content">
         <button id="reading-back" class="reading-back hidden" type="button">← К списку</button>
         <div id="message-details" class="details hidden">
           <div class="msg-head">
-            <div class="msg-title">
+            <div class="msg-title pane-drag">
               <span id="d-subject" class="msg-subject"></span>
-              <span id="d-date" class="msg-date"></span>
+              <div class="msg-win-tools">
+                <button class="pane-fold inline-fold" id="fold-reading" type="button" title="Свернуть панель чтения">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+              </div>
             </div>
             <div class="msg-subrow">
-            <div id="d-from" class="msg-from">
-              <span id="d-from-name" class="msg-from-name"></span>
-              <span id="d-from-chip" class="msg-from-chip hidden"></span>
-              <span id="d-from-email" class="msg-from-email"></span>
+              <div id="d-from" class="msg-from">
+                <span id="d-from-name" class="msg-from-name"></span>
+                <span id="d-from-chip" class="msg-from-chip hidden"></span>
+                <span id="d-from-email" class="msg-from-email"></span>
+              </div>
+              <span id="d-date" class="msg-date"></span>
             </div>
-            </div>
-            <div id="d-recipients" class="msg-recipients hidden">
-              <span class="mr-label">Кому:</span>
-              <span id="d-recipients-list" class="mr-list"></span>
-              <button id="d-recipients-more" class="mr-more hidden" type="button"></button>
-              <button id="d-recipients-copy" class="mr-copy" type="button" title="Скопировать все адреса">Копировать</button>
-            </div>
-            <div id="d-cc" class="msg-recipients hidden">
-              <span class="mr-label">Копия:</span>
-              <span id="d-cc-list" class="mr-list"></span>
+            <button id="rcpt-toggle" class="rcpt-toggle hidden" type="button" aria-expanded="false"></button>
+            <div id="rcpt-details" class="rcpt-details hidden">
+              <div id="d-recipients" class="msg-recipients hidden">
+                <span class="mr-label">Кому:</span>
+                <span id="d-recipients-list" class="mr-list"></span>
+                <button id="d-recipients-more" class="mr-more hidden" type="button"></button>
+                <button id="d-recipients-copy" class="mr-copy" type="button" title="Скопировать все адреса">Копировать</button>
+              </div>
+              <div id="d-cc" class="msg-recipients hidden">
+                <span class="mr-label">Копия:</span>
+                <span id="d-cc-list" class="mr-list"></span>
+              </div>
             </div>
             <div class="msg-actions">
-            <button id="reply-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 6 6v2"/></svg>Ответить</button>
-            <button id="reply-all-btn" type="button" title="Ответить отправителю и всем, кто был в копии"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 14-5-5 5-5"/><path d="m12 14-5-5 5-5"/><path d="M12 9h5a5 5 0 0 1 5 5v2"/></svg>Ответить всем</button>
-            <button id="forward-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0-6 6v2"/></svg>Переслать</button>
-            <button id="draft-btn" type="button" title="ИИ напишет черновик ответа в вашем стиле — проверьте и отправьте сами"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Черновик</button>
-            <button id="images-btn" type="button" class="hidden">Показать картинки</button>
-            <button id="ai-btn" type="button">Разбор</button>
-            <button id="notspam-btn" type="button" class="hidden" title="Вернуть письмо во «Входящие»">Не спам</button>
-            <button id="trash-btn" type="button" title="Удалить письмо в корзину"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>В корзину</button>
-            <button id="msg-more-btn" class="msg-more-btn" type="button" title="Ещё действия">⋯</button>
-            </div>
-            <div id="msg-more" class="msg-more hidden">
-            <button id="msg-add-contact" type="button" title="Добавить отправителя в адресную книгу">+ В книгу</button>
-            <button id="unread-btn" type="button">Непрочитано</button>
-            <button id="translate-btn" type="button" title="Перевести письмо на русский через ИИ">Перевести</button>
+              <button id="reply-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 6 6v2"/></svg>Ответить</button>
+              <button id="reply-all-btn" type="button" title="Ответить отправителю и всем, кто был в копии"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 14-5-5 5-5"/><path d="m12 14-5-5 5-5"/><path d="M12 9h5a5 5 0 0 1 5 5v2"/></svg>Всем</button>
+              <button id="forward-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0-6 6v2"/></svg>Переслать</button>
+              <span class="act-sep" aria-hidden="true"></span>
+              <button id="ai-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg>Разбор</button>
+              <button id="draft-btn" type="button" title="ИИ напишет черновик ответа в вашем стиле — проверьте и отправьте сами"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Черновик</button>
+              <span class="act-sep" aria-hidden="true"></span>
+              <button id="images-btn" type="button" class="hidden">Показать картинки</button>
+              <button id="notspam-btn" type="button" class="hidden" title="Вернуть письмо во «Входящие»">Не спам</button>
+              <button id="trash-btn" type="button" title="Удалить письмо в корзину"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>В корзину</button>
+              <div id="msg-more-wrap" class="msg-more-wrap">
+                <button id="msg-more-btn" class="msg-more-btn" type="button" title="Ещё действия" aria-haspopup="menu">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                </button>
+                <div id="msg-more" class="msg-more hidden" role="menu">
+                  <button id="translate-btn" type="button" title="Перевести письмо на русский через ИИ">Перевести письмо</button>
+                  <button id="unread-btn" type="button">Пометить непрочитанным</button>
+                  <button id="msg-add-contact" type="button" title="Добавить отправителя в адресную книгу">+ В адресную книгу</button>
+                </div>
+              </div>
+              <button id="attach-jump" class="attach-jump hidden" type="button" title="Перейти к вложениям">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
+                <span id="attach-jump-label">0</span>
+              </button>
             </div>
           </div>
           <div id="ai-summary" class="ai-summary hidden">
@@ -243,64 +287,81 @@
       <div id="compose-drop" class="compose-drop hidden">Отпустите файлы — прикреплю их к письму</div>
       <div class="compose-card compose-mail">
         <button class="dlg-x" id="compose-x" type="button" title="Закрыть окно письма">✕</button>
-        <h2 id="compose-title">Новое письмо</h2>
-        <div class="cf-row">
-          <span class="cf-label">Кому</span>
-          <div class="ac-wrap">
-            <input id="compose-to" type="text" placeholder="адрес@почта.ру" autocomplete="off" />
-            <div id="compose-to-suggest" class="ac-list hidden"></div>
+        <div class="compose-head">
+          <h2 id="compose-title">Новое письмо</h2>
+          <span id="compose-saved" class="compose-saved"></span>
+          <div class="cf-sig-inline">
+            <span class="cf-label">Подпись</span>
+            <select id="compose-signature"></select>
           </div>
         </div>
-        <div class="cf-row">
-          <span class="cf-label">Копия</span>
-          <input id="compose-cc" type="text" placeholder="адрес для копии" autocomplete="off" />
-        </div>
-        <div class="cf-row">
-          <span class="cf-label">Скрытая</span>
-          <input id="compose-bcc" type="text" placeholder="+ Добавить скрытую копию" autocomplete="off" />
-        </div>
-        <div class="cf-row">
-          <span class="cf-label">Тема</span>
-          <input id="compose-subject" type="text" placeholder="Тема письма" autocomplete="off" />
-        </div>
-        <div class="cf-row cf-sig">
-          <span class="cf-label">Подпись</span>
-          <select id="compose-signature"></select>
+        <div class="cf-fields">
+          <div class="cf-row cf-to-row">
+            <span class="cf-label">Кому</span>
+            <div class="ac-wrap">
+              <input id="compose-to" type="text" placeholder="адрес@почта.ру" autocomplete="off" />
+              <div id="compose-to-suggest" class="ac-list hidden"></div>
+            </div>
+            <div class="cf-tgls">
+              <button id="compose-tgl-cc" type="button" class="cf-tgl" aria-expanded="false">Копия</button>
+              <button id="compose-tgl-bcc" type="button" class="cf-tgl" aria-expanded="false">Скрытая</button>
+            </div>
+          </div>
+          <div class="cf-row cf-cc-row hidden">
+            <span class="cf-label">Копия</span>
+            <input id="compose-cc" type="text" placeholder="адрес для копии" autocomplete="off" />
+          </div>
+          <div class="cf-row cf-bcc-row hidden">
+            <span class="cf-label">Скрытая</span>
+            <input id="compose-bcc" type="text" placeholder="адрес для скрытой копии" autocomplete="off" />
+          </div>
+          <div class="cf-row cf-subj-row">
+            <span class="cf-label">Тема</span>
+            <input id="compose-subject" type="text" placeholder="Тема письма" autocomplete="off" />
+          </div>
         </div>
         <div class="cf-toolbar">
           <button type="button" data-cmd="bold" title="Жирный">Ж</button>
           <button type="button" data-cmd="italic" title="Курсив">К</button>
           <button type="button" data-cmd="underline" title="Подчёркнутый">Ч</button>
           <span class="cf-sep"></span>
-          <button type="button" data-cmd="insertUnorderedList" title="Список"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 6h10M3 10h10M1.8 3.4v9.2M14.2 3.4v9.2"/></svg></button>
-          <button type="button" id="compose-link" title="Вставить ссылку"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5L7 5.5"/><path d="M9.5 6.5A2.5 2.5 0 0 0 6 6.5l-2 2a2.5 2.5 0 0 0 3.5 3.5L9 10.5"/></svg></button>
+          <button type="button" data-cmd="insertUnorderedList" title="Маркированный список"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="3" cy="4" r="0.8" fill="currentColor" stroke="none"/><circle cx="3" cy="8" r="0.8" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r="0.8" fill="currentColor" stroke="none"/><path d="M6 4h7M6 8h7M6 12h7"/></svg></button>
+          <button type="button" id="compose-link" title="Вставить ссылку"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5L7 5.5"/><path d="M9.5 6.5A2.5 2.5 0 0 0 6 6.5l-2 2a2.5 2.5 0 0 0 3.5 3.5L9 10.5"/></svg></button>
+          <span class="cf-tb-hint">Ctrl+Enter — отправить</span>
         </div>
         <div id="compose-body" class="cf-body" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Текст письма"></div>
-        <div class="compose-attach-row">
-          <label for="compose-files" class="attach-btn">Прикрепить файлы</label>
-          <input id="compose-files" type="file" multiple hidden />
-        </div>
         <div id="compose-attach-list" class="attach-list hidden"></div>
-                <div id="compose-ai-confirm" class="compose-ai-confirm hidden">
+        <div id="compose-ai-confirm" class="compose-ai-confirm hidden">
           <span>Куда вставить ответ?</span>
           <button id="compose-ai-replace" type="button">Заменить текст</button>
           <button id="compose-ai-append" type="button">Добавить в конец</button>
           <button id="compose-ai-cancel" type="button">Отмена</button>
         </div>
-<div class="compose-actions">
-          <button id="compose-draft" type="button" title="Сохранить письмо в папку черновиков">В черновики</button>
-          <span id="compose-saved" class="compose-saved"></span>
-          <span id="compose-reply-wrap" class="compose-reply-wrap hidden">
-            <button id="compose-reply" type="button" title="ИИ напишет ответ по этому письму в вашем стиле">Написать ответ</button>
-            <select id="compose-reply-tone" title="Тон ответа">
-              <option value="formal" selected>Официально</option>
-              <option value="short">Кратко</option>
-              <option value="friendly">Дружелюбно</option>
-            </select>
-          </span>
-          <button id="compose-improve" type="button" title="ИИ перепишет текст лучше: орфография, ясность, тон">✨ Улучшить</button>
-          <button id="compose-cancel" type="button">Отмена</button>
-          <button id="compose-send" type="button">Отправить</button>
+        <div class="compose-actions">
+          <div class="compose-act-left">
+            <button id="compose-send" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14l-2.5-5-5-2.5Z"/></svg>
+              <span>Отправить</span>
+            </button>
+            <label for="compose-files" class="attach-btn" title="Прикрепить файлы">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 7.4 7.7 12.9a3.2 3.2 0 0 1-4.5-4.5l5.9-5.9a2.1 2.1 0 0 1 3 3l-5.9 5.9a1 1 0 0 1-1.5-1.5l5.2-5.2"/></svg>
+              <span>Файлы</span>
+            </label>
+            <input id="compose-files" type="file" multiple hidden />
+            <button id="compose-draft" type="button" title="Сохранить письмо в папку черновиков">В черновики</button>
+          </div>
+          <div class="compose-act-right">
+            <span id="compose-reply-wrap" class="compose-reply-wrap hidden">
+              <button id="compose-reply" type="button" title="ИИ напишет ответ по этому письму в вашем стиле">Написать ответ</button>
+              <select id="compose-reply-tone" title="Тон ответа">
+                <option value="formal" selected>Официально</option>
+                <option value="short">Кратко</option>
+                <option value="friendly">Дружелюбно</option>
+              </select>
+            </span>
+            <button id="compose-improve" type="button" title="ИИ перепишет текст лучше: орфография, ясность, тон">✨ Улучшить</button>
+            <button id="compose-cancel" type="button">Отмена</button>
+          </div>
         </div>
       </div>
     </div>
@@ -310,60 +371,67 @@
         <aside class="contacts-groups-pane">
           <div class="c-side-h">Группы</div>
           <div id="contacts-groups" class="c-groups"></div>
-          <div class="c-side-sep"></div>
-          <button id="contact-new" type="button" class="c-new">+ Новый контакт</button>
-          <div class="c-io">
-            <button id="contacts-import" type="button" title="Импорт контактов из CSV или vCard">Импорт</button>
-            <button id="contacts-export" type="button" title="Экспорт всех контактов">Экспорт</button>
+          <div class="c-side-foot">
+            <button id="contact-new" type="button" class="c-new">+ Новый контакт</button>
+            <div class="c-io">
+              <button id="contacts-import" type="button" title="Импорт контактов из CSV или vCard">Импорт</button>
+              <button id="contacts-export" type="button" title="Экспорт всех контактов">Экспорт</button>
+            </div>
           </div>
         </aside>
         <div class="c-split" data-side="left" title="Потяните, чтобы изменить ширину"></div>
         <div class="contacts-list-pane">
-          <input id="contacts-search" type="search" placeholder="Поиск: имя, адрес, организация…" autocomplete="off" />
+          <div class="c-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="contacts-search" type="search" placeholder="Поиск: имя, адрес, организация…" autocomplete="off" />
+          </div>
           <ul id="contacts-list" class="contacts-list"></ul>
           <div id="contacts-empty" class="contacts-empty">Пока пусто. Нажмите «+ Новый контакт» или «Импорт».</div>
         </div>
         <div class="c-split" data-side="right" title="Потяните, чтобы изменить ширину"></div>
         <section class="contacts-card">
           <button id="contacts-close" type="button" title="Закрыть (Esc)">✕</button>
-          <div class="cc-head">
-            <div id="contact-avatar" class="cc-avatar">?</div>
-            <div class="cc-id">
-              <h3 id="contact-title">Новый контакт</h3>
-              <div id="contact-subtitle" class="cc-sub">Заполните поля и нажмите «Сохранить»</div>
+          <div class="cc-scroll">
+            <div class="cc-head">
+              <div id="contact-avatar" class="cc-avatar">?</div>
+              <div class="cc-id">
+                <h3 id="contact-title">Новый контакт</h3>
+                <div id="contact-subtitle" class="cc-sub">Заполните поля и нажмите «Сохранить»</div>
+              </div>
             </div>
+            <div class="cc-actions">
+              <button id="contact-write" type="button" class="cc-pri">Написать</button>
+              <button id="contact-to-compose" type="button">В письмо</button>
+              <button id="contact-edit" type="button">Изменить</button>
+            </div>
+            <div id="contact-read" class="cc-read cc-section hidden">
+              <dl id="contact-fields" class="cc-fields"></dl>
+            </div>
+            <div id="contact-form" class="contacts-form cc-section hidden">
+              <label for="contact-name">Имя</label>
+              <input id="contact-name" type="text" autocomplete="off" />
+              <label for="contact-email">E-mail</label>
+              <input id="contact-email" type="text" autocomplete="off" placeholder="адрес@почта.ру" />
+              <label for="contact-org">Организация</label>
+              <input id="contact-org" type="text" autocomplete="off" />
+              <label for="contact-position">Должность</label>
+              <input id="contact-position" type="text" autocomplete="off" />
+              <label for="contact-phone">Телефон</label>
+              <input id="contact-phone" type="text" autocomplete="off" />
+              <label for="contact-groups">Группы</label>
+              <input id="contact-groups" type="text" autocomplete="off" placeholder="через запятую: Клиенты, 1С" />
+              <label for="contact-notes">Заметки</label>
+              <textarea id="contact-notes" rows="3"></textarea>
+            </div>
+            <div id="contact-stats" class="cc-stats"></div>
+            <span id="contact-status" class="contacts-status"></span>
           </div>
-          <div class="cc-actions">
-            <button id="contact-write" type="button" class="cc-pri">Написать</button>
-            <button id="contact-to-compose" type="button">В письмо</button>
-          </div>
-          <div id="contact-read" class="cc-read hidden">
-            <dl id="contact-fields" class="cc-fields"></dl>
-          </div>
-          <div id="contact-form" class="contacts-form hidden">
-            <label for="contact-name">Имя</label>
-            <input id="contact-name" type="text" autocomplete="off" />
-            <label for="contact-email">E-mail</label>
-            <input id="contact-email" type="text" autocomplete="off" placeholder="адрес@почта.ру" />
-            <label for="contact-org">Организация</label>
-            <input id="contact-org" type="text" autocomplete="off" />
-            <label for="contact-position">Должность</label>
-            <input id="contact-position" type="text" autocomplete="off" />
-            <label for="contact-phone">Телефон</label>
-            <input id="contact-phone" type="text" autocomplete="off" />
-            <label for="contact-groups">Группы</label>
-            <input id="contact-groups" type="text" autocomplete="off" placeholder="через запятую: Клиенты, 1С" />
-            <label for="contact-notes">Заметки</label>
-            <textarea id="contact-notes" rows="3"></textarea>
-          </div>
-          <div id="contact-stats" class="cc-stats"></div>
-          <div class="cc-actions cc-actions-2">
-            <button id="contact-edit" type="button">Изменить</button>
-            <button id="contact-ai" type="button" title="ИИ прочитает последнее письмо от этого адреса и заполнит карточку">✨ Заполнить по письму</button>
+          <div class="cc-actions cc-actions-2 cc-foot">
             <button id="contact-delete" type="button" class="danger">Удалить</button>
+            <span class="cc-foot-spring"></span>
+            <button id="contact-ai" type="button" title="ИИ прочитает последнее письмо от этого адреса и заполнит карточку">✨ Заполнить по письму</button>
             <button id="contact-save" type="button" class="cc-pri">Сохранить</button>
           </div>
-          <span id="contact-status" class="contacts-status"></span>
           <input id="contacts-file" type="file" accept=".csv,.vcf,.vcard,text/csv,text/vcard" hidden />
           <div id="contacts-export-menu" class="dd-menu hidden">
             <button type="button" data-export="csv">CSV для Excel</button>
@@ -385,191 +453,398 @@
         <button class="dlg-x" id="settings-x" type="button" title="Закрыть настройки">✕</button>
         <aside class="settings-nav">
           <div class="sn-head">Настройки</div>
-          <div class="sn-group">Общие</div>
-          <button class="sn-item" data-view="categories" type="button">Категории ИИ</button>
-          <button class="sn-item" data-view="prompts" type="button">Промпты</button>
-          <button class="sn-item" data-view="signatures" type="button">Подписи</button>
-          <button class="sn-item" data-view="appearance" type="button">Оформление</button>
-          <button class="sn-item" data-view="ai" type="button">ИИ (GigaChat)</button>
-          <button class="sn-item" data-view="data" type="button">Данные</button>
-          <button class="sn-item" data-view="backup" type="button">Резервные копии</button>
-          <div class="sn-group">Ящики</div>
-          <div id="settings-accounts" class="sn-accounts"></div>
-        <button id="settings-add-account" class="sn-add-acc" type="button" title="Добавить ещё один почтовый ящик">＋ Добавить ящик</button>
+          <div class="sn-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="sn-search" type="text" placeholder="Поиск по настройкам…" autocomplete="off" />
+          </div>
+          <div class="sn-scroll">
+            <div class="sn-group">Общие</div>
+            <button class="sn-item" data-view="appearance" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+              <span class="sn-lbl">Оформление</span>
+            </button>
+            <div class="sn-group">ИИ и автоматизация</div>
+            <button class="sn-item" data-view="categories" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8Z"/><circle cx="7" cy="7" r="1.5"/></svg>
+              <span class="sn-lbl">Категории ИИ</span>
+              <span id="sn-cat-count" class="sn-meta"></span>
+            </button>
+            <button class="sn-item" data-view="prompts" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg>
+              <span class="sn-lbl">Промпты</span>
+              <span class="sn-meta">4</span>
+            </button>
+            <button class="sn-item" data-view="ai" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg>
+              <span class="sn-lbl">ИИ (GigaChat)</span>
+              <span id="sn-ai-dot" class="sn-dot" title="Статус подключения"></span>
+            </button>
+            <div class="sn-group">Письма</div>
+            <button class="sn-item" data-view="signatures" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <span class="sn-lbl">Подписи</span>
+              <span id="sn-sig-count" class="sn-meta"></span>
+            </button>
+            <div class="sn-group">Система</div>
+            <button class="sn-item" data-view="data" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+              <span class="sn-lbl">Данные</span>
+            </button>
+            <button class="sn-item" data-view="backup" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4"/></svg>
+              <span class="sn-lbl">Резервные копии</span>
+            </button>
+            <div class="sn-group">Ящики</div>
+            <div id="settings-accounts" class="sn-accounts"></div>
+          </div>
           <div class="sn-foot">
+            <button id="settings-add-account" class="sn-add-acc" type="button" title="Добавить ещё один почтовый ящик">＋ Добавить ящик</button>
             <button id="settings-close" type="button">Закрыть</button>
           </div>
         </aside>
         <section class="settings-pane">
-          <div id="view-categories" class="settings-view hidden">
-            <div class="sv-head">
-              <h2>Категории ИИ</h2>
-              <button id="cat-add" class="btn-secondary" type="button">+ Категория</button>
-            </div>
-            <p class="sv-hint">Порядок в списке — приоритет правил. Правило срабатывает до ИИ: письмо сразу получает категорию, модель только пишет сводку.</p>
-            <div id="cat-list" class="cat-list-edit"></div>
-            <div id="cat-editor" class="cat-editor hidden">
-              <div class="sv-row">
-                <label class="sv-field">Название<input id="cat-name" type="text" /></label>
-                <label class="sv-field sv-color">Цвет<input id="cat-color" type="color" value="#60cdff" /></label>
+          <div class="settings-pane-inner">
+            <div id="view-categories" class="settings-view hidden">
+              <div class="sv-head">
+                <div>
+                  <h2>Категории ИИ</h2>
+                  <p class="sv-hint">Порядок в списке — приоритет правил. Правило срабатывает до ИИ: письмо сразу получает категорию, модель только пишет сводку.</p>
+                </div>
+                <button id="cat-add" class="btn-primary" type="button">+ Категория</button>
               </div>
-              <label class="sv-field">Подсказка для ИИ<input id="cat-hint" type="text" placeholder="письма от 1С и партнёров: лицензии, акции" /></label>
-              <label class="sv-field">Отправитель содержит (через запятую)<input id="cat-from" type="text" placeholder="1c.ru, 1cnw.ru, 1С Информационные письма" /></label>
-              <label class="sv-field">Тема содержит (через запятую)<input id="cat-subject" type="text" placeholder="курс, вебинар, обучени" /></label>
-              <div class="sv-actions">
-                <button id="cat-save" class="btn-primary" type="button">Сохранить</button>
-                <button id="cat-cancel" class="btn-plain" type="button">Отмена</button>
-                <span class="sv-spring"></span>
-                <button id="cat-delete" class="btn-danger" type="button">Удалить</button>
+              <div class="sv-card">
+                <div class="sv-card-title">Список правил</div>
+                <div id="cat-list" class="cat-list-edit"></div>
               </div>
-            </div>
-          </div>
-
-          <div id="view-prompts" class="settings-view hidden">
-            <h2>Системные промпты</h2>
-            <p class="sv-hint">Плейсхолдеры подставляются автоматически: <code>{categories}</code>, <code>{categories_hint}</code>, <code>{subject}</code>, <code>{body}</code>, <code>{style}</code>, <code>{from}</code>, <code>{text}</code>.</p>
-            <label class="sv-field">Разбор письма<textarea id="prompt-analysis" rows="7"></textarea></label>
-            <label class="sv-field">Черновик ответа<textarea id="prompt-reply" rows="9"></textarea></label>
-            <label class="sv-field">Улучшение текста<textarea id="prompt-improve" rows="5"></textarea></label>
-            <label class="sv-field">Перевод на русский<textarea id="prompt-translate" rows="5"></textarea></label>
-            <div class="sv-actions">
-              <button id="prompts-save" class="btn-primary" type="button">Сохранить промпты</button>
-              <button id="prompts-reset" class="btn-plain" type="button">Сбросить всё к стандартным</button>
-            </div>
-          </div>
-
-          <div id="view-signatures" class="settings-view hidden">
-            <h2>Подписи</h2>
-            <p class="sv-hint">У каждого ящика своя подпись — она подставляется в конце письма. Здесь видно, что отправляется сейчас; менять — в карточке ящика.</p>
-            <div id="sig-accounts" class="sig-accounts"></div>
-          </div>
-
-          <div id="view-appearance" class="settings-view hidden">
-            <h2>Оформление</h2>
-            <p class="sv-hint">Плотный список экономит место: тема, время и отправитель остаются в одной строке.</p>
-            <label class="sv-check"><input id="opt-dense" type="checkbox" /> Плотный список: одна строка на письмо</label>
-            <label class="sv-check"><input id="opt-badge" type="checkbox" /> Отображать маркировку письма в заголовке</label>
-          <label class="sv-check"><input id="opt-threads" type="checkbox" /> Сворачивать переписки: одна строка на цепочку писем с числом ответов</label>
-            <label class="sv-check"><input id="opt-min-tray" type="checkbox" /> Сворачивать в трей при сворачивании и закрытии</label>
-            <label class="sv-check"><input id="opt-autostart" type="checkbox" /> Запускать при загрузке Windows</label>
-            <label class="sv-check"><input id="opt-delayed" type="checkbox" /> Отложенные действия с отменой: удаление, «В спам», отправка (7 секунд)</label>
-          <label class="sv-check"><input id="opt-idle" type="checkbox" /> Мгновенно показывать новые письма (IMAP IDLE). Держит отдельное соединение с сервером; если почта перестала обновляться — выключите</label>
-          <label class="sv-check"><input id="opt-notify" type="checkbox" /> Показывать уведомления о новых письмах</label>
-          </div>
-
-          <div id="view-ai" class="settings-view hidden">
-            <h2>ИИ (GigaChat)</h2>
-            <p class="sv-hint">Ключ авторизации берётся в личном кабинете GigaChat (Sber Studio) → «Настройки API» → «Ключ авторизации». Это длинная строка Base64. Ключ хранится только на этом компьютере.</p>
-            <label class="sv-field">Ключ авторизации
-              <input id="gc-key" type="password" autocomplete="off" placeholder="вставьте ключ авторизации" />
-            </label>
-            <label class="sv-check"><input id="gc-show" type="checkbox" /> Показать ключ</label>
-            <p id="gc-status" class="sv-hint"></p>
-            <div class="sv-actions">
-              <button id="gc-save" class="btn-primary" type="button">Сохранить ключ</button>
-              <button id="gc-check" class="btn-secondary" type="button">Проверить подключение</button>
-              <button id="gc-clear" class="btn-plain" type="button">Удалить ключ</button>
-            </div>
-            <p class="sv-hint">Файл: <code>%APPDATA%\Soroka\gigachat.json</code>. Если задана переменная окружения <code>SOROKA_GIGACHAT_KEY</code>, она важнее файла.</p>
-          </div>
-
-          <div id="view-data" class="settings-view hidden">
-            <div class="sv-head"><h2>Данные</h2></div>
-            <p class="sv-hint">Настройки, письма и контакты хранятся в профиле Windows. Пароли в файле аккаунтов лежат в открытом виде, не передавайте его третьим лицам.</p>
-            <div class="path-list">
-              <div><span>Настройки и база</span><code id="data-path">%APPDATA%\Soroka</code><button id="open-data-dir" type="button">Открыть</button></div>
-              <div><span>Логи</span><code id="logs-path">%APPDATA%\Soroka\logs</code><button id="open-logs-dir" type="button">Открыть</button></div>
-              <div><span>Программа</span><code id="program-path">папка установки</code><button id="open-program-dir" type="button">Открыть</button></div>
-            </div>
-          </div>
-
-          <div id="view-backup" class="settings-view hidden">
-            <div class="sv-head"><h2>Резервные копии</h2></div>
-            <p class="sv-hint">Полная копия включает настройки, аккаунты, адресную книгу, черновики и базу писем. Храните архив в надёжном месте: в нём есть пароли.</p>
-            <label class="sv-field">Папка для копий
-              <div class="backup-pick">
-                <input id="backup-dir" type="text" placeholder="по умолчанию: Документы\POS Mail Backups" />
-                <button id="backup-pick" class="btn-secondary" type="button">Выбрать…</button>
-              </div>
-            </label>
-            <div class="backup-row">
-              <button id="backup-create" class="btn-secondary" type="button">Создать полную копию</button>
-              <span id="backup-status" class="settings-status"></span>
-            </div>
-            <div class="backup-restore">
-              <label class="sv-field">Файл резервной копии
-                <input id="backup-path" type="text" placeholder="C:\Users\...\posmail-backup-....zip" />
-              </label>
-              <button id="backup-restore" class="btn-secondary" type="button">Восстановить</button>
-            </div>
-            <p class="sv-hint">После восстановления данные применятся при следующем запуске программы.</p>
-          </div>
-
-          <div id="view-account" class="settings-view hidden">
-            <h2 id="settings-title">Настройка почты</h2>
-            <p class="sv-hint">Быстрый выбор провайдера или ручная настройка. Пароль хранится только на этом компьютере.</p>
-            <label class="sv-field">Провайдер
-              <div id="settings-provider" class="dd" tabindex="0" role="button" aria-haspopup="listbox">
-                <span id="settings-provider-label">Mail.ru</span>
-                <span class="dd-arrow">▾</span>
-                <div id="settings-provider-menu" class="dd-menu hidden"></div>
-              </div>
-            </label>
-            <p id="settings-hint" class="sv-hint"></p>
-            <div class="sv-row">
-              <label class="sv-field">Почта<input id="settings-email" type="email" autocomplete="off" placeholder="name@mail.ru" /></label>
-              <label class="sv-field">Пароль или «пароль приложения»
-            <span class="pass-wrap">
-              <input id="settings-password" type="password" autocomplete="off" placeholder="для Gmail и Яндекса — пароль приложения" />
-              <button id="settings-pass-toggle" class="pass-btn" type="button" title="Показать пароль">👁</button>
-              <button id="settings-pass-copy" class="pass-btn" type="button" title="Скопировать пароль">⧉</button>
-            </span>
-          </label>
-            </div>
-            <div class="sv-row">
-              <label class="sv-field">IMAP-сервер<input id="settings-imap-host" type="text" autocomplete="off" /></label>
-              <label class="sv-field sv-port">Порт<input id="settings-imap-port" type="number" min="1" max="65535" /></label>
-            </div>
-            <div class="sv-row">
-              <label class="sv-field">SMTP-сервер<input id="settings-smtp-host" type="text" autocomplete="off" /></label>
-              <label class="sv-field sv-port">Порт<input id="settings-smtp-port" type="number" min="1" max="65535" /></label>
-            </div>
-            <div class="sv-row">
-              <label class="sv-field">Проверять почту каждые<input id="settings-interval" type="number" min="0" max="1440" placeholder="0 — не проверять" /></label>
-              <label class="sv-field sv-port">Единица
-                <select id="settings-interval-unit">
-                  <option value="min">минут</option>
-                  <option value="sec">секунд</option>
-                </select>
-              </label>
-            </div>
-            <label class="sv-check"><input id="settings-empty-trash" type="checkbox" /> Очищать корзину при выходе из программы</label>
-            <div id="account-signature" class="acc-sign hidden">
-              <h3 class="acc-sign-title">Подпись ящика</h3>
-              <p class="sv-hint">Подставляется в конце письма. Макросы подставят данные при отправке: %FromName, %FromAddr, %ToName, %Subject, %Date, %Time, %Cursor (место курсора).</p>
-              <label class="sv-check"><input id="sig-enabled" type="checkbox" /> Добавлять подпись в новые письма</label>
-              <div class="sig-editor">
-                <div class="sig-toolbar">
-                  <button type="button" data-macro="%FromName">%FromName</button>
-                  <button type="button" data-macro="%Date">%Date</button>
-                  <button type="button" data-macro="%Time">%Time</button>
-                  <button type="button" data-macro="%Cursor">%Cursor</button>
+              <div id="cat-editor" class="cat-editor sv-card hidden">
+                <div class="sv-card-title">
+                  <span>Редактирование категории</span>
+                  <span id="cat-badge-preview" class="cat-badge-preview">Категория</span>
+                </div>
+                <div class="sv-row">
+                  <label class="sv-field">Название<input id="cat-name" type="text" /></label>
+                  <label class="sv-field sv-color">Цвет<input id="cat-color" type="color" value="#60cdff" /></label>
+                </div>
+                <label class="sv-field">Подсказка для ИИ<input id="cat-hint" type="text" placeholder="письма от 1С и партнёров: лицензии, акции" /></label>
+                <div class="sv-row">
+                  <label class="sv-field">Отправитель содержит (через запятую)<input id="cat-from" type="text" placeholder="1c.ru, 1cnw.ru" /></label>
+                  <label class="sv-field">Тема содержит (через запятую)<input id="cat-subject" type="text" placeholder="курс, вебинар, обучени" /></label>
+                </div>
+                <div class="sv-actions">
+                  <button id="cat-save" class="btn-primary" type="button">Сохранить</button>
+                  <button id="cat-cancel" class="btn-plain" type="button">Отмена</button>
                   <span class="sv-spring"></span>
-                  <button type="button" id="sig-improve" class="btn-secondary">✨ Улучшить</button>
-                </div>
-                <textarea id="sig-editor" rows="5" placeholder="С уважением, Александр Резников"></textarea>
-                <div class="sig-editor-foot">
-                  <span id="sig-count">0 символов</span>
-                  <button type="button" id="sig-save" class="btn-plain">Сохранить подпись</button>
+                  <button id="cat-delete" class="btn-danger" type="button">Удалить</button>
                 </div>
               </div>
-              <div id="sig-suggest" class="sig-suggest hidden"></div>
             </div>
-            <div id="settings-status" class="settings-status"></div>
-            <div class="sv-actions">
-              <button id="settings-save" class="btn-primary" type="button">Проверить и сохранить</button>
-              <button id="settings-delete" class="btn-danger hidden" type="button">Удалить ящик</button>
-              <button id="settings-cancel" class="btn-plain" type="button">Отмена</button>
+
+            <div id="view-prompts" class="settings-view hidden">
+              <div class="sv-head">
+                <div>
+                  <h2>Системные промпты</h2>
+                  <p class="sv-hint">Выберите сценарий на вкладке и нажимайте на переменные ниже, чтобы вставить их в шаблон.</p>
+                </div>
+              </div>
+              <div class="sv-card">
+                <div id="prompt-tabs" class="sv-ptabs" role="tablist">
+                  <button type="button" class="sv-ptab active" data-ptab="analysis">Разбор письма</button>
+                  <button type="button" class="sv-ptab" data-ptab="reply">Черновик ответа</button>
+                  <button type="button" class="sv-ptab" data-ptab="improve">Улучшение текста</button>
+                  <button type="button" class="sv-ptab" data-ptab="translate">Перевод на русский</button>
+                </div>
+                <div class="prompt-panel" data-ppanel="analysis">
+                  <label class="sv-field">Шаблон: разбор письма<textarea id="prompt-analysis" rows="9"></textarea></label>
+                  <div class="sv-var-chips">
+                    <button type="button" class="sv-vchip" data-insert="{categories}">{categories}</button>
+                    <button type="button" class="sv-vchip" data-insert="{categories_hint}">{categories_hint}</button>
+                    <button type="button" class="sv-vchip" data-insert="{subject}">{subject}</button>
+                    <button type="button" class="sv-vchip" data-insert="{body}">{body}</button>
+                  </div>
+                </div>
+                <div class="prompt-panel hidden" data-ppanel="reply">
+                  <label class="sv-field">Шаблон: черновик ответа<textarea id="prompt-reply" rows="10"></textarea></label>
+                  <div class="sv-var-chips">
+                    <button type="button" class="sv-vchip" data-insert="{style}">{style}</button>
+                    <button type="button" class="sv-vchip" data-insert="{from}">{from}</button>
+                    <button type="button" class="sv-vchip" data-insert="{subject}">{subject}</button>
+                    <button type="button" class="sv-vchip" data-insert="{body}">{body}</button>
+                  </div>
+                </div>
+                <div class="prompt-panel hidden" data-ppanel="improve">
+                  <label class="sv-field">Шаблон: улучшение текста<textarea id="prompt-improve" rows="7"></textarea></label>
+                  <div class="sv-var-chips">
+                    <button type="button" class="sv-vchip" data-insert="{text}">{text}</button>
+                    <button type="button" class="sv-vchip" data-insert="{style}">{style}</button>
+                  </div>
+                </div>
+                <div class="prompt-panel hidden" data-ppanel="translate">
+                  <label class="sv-field">Шаблон: перевод на русский<textarea id="prompt-translate" rows="7"></textarea></label>
+                  <div class="sv-var-chips">
+                    <button type="button" class="sv-vchip" data-insert="{text}">{text}</button>
+                  </div>
+                </div>
+                <div class="sv-actions">
+                  <button id="prompts-save" class="btn-primary" type="button">Сохранить промпты</button>
+                  <span class="sv-spring"></span>
+                  <button id="prompts-reset" class="btn-plain" type="button">Сбросить всё к стандартным</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="view-signatures" class="settings-view hidden">
+              <div class="sv-head">
+                <div>
+                  <h2>Подписи</h2>
+                  <p class="sv-hint">У каждого ящика своя подпись — она подставляется в конце новых писем. Нажмите «Изменить», чтобы открыть редактор нужного ящика.</p>
+                </div>
+              </div>
+              <div class="sv-card">
+                <div class="sv-card-title">Подписи ящиков</div>
+                <div id="sig-accounts" class="sig-accounts"></div>
+              </div>
+            </div>
+
+            <div id="view-appearance" class="settings-view hidden">
+              <div class="sv-head">
+                <div>
+                  <h2>Оформление и поведение</h2>
+                  <p class="sv-hint">Настройки разбиты по группам и применяются сразу.</p>
+                </div>
+              </div>
+              <div class="sv-card">
+                <div class="sv-card-title">Тема и список писем</div>
+                <div class="sv-opt-row">
+                  <div class="sv-opt-txt">
+                    <div class="sv-opt-name">Цветовая тема</div>
+                    <div class="sv-opt-sub">Переключает всё окно и панели чтения</div>
+                  </div>
+                  <div class="sv-seg" role="group" aria-label="Тема оформления">
+                    <button type="button" id="sn-theme-light" data-set-theme="light">Светлая</button>
+                    <button type="button" id="sn-theme-dark" data-set-theme="dark">Тёмная</button>
+                  </div>
+                </div>
+                <label class="sv-check sv-switch-row">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Плотный список</span><span class="sv-opt-sub">Одна строка на письмо: тема, время и отправитель компактно</span></span>
+                  <input id="opt-dense" type="checkbox" />
+                </label>
+                <label class="sv-check sv-switch-row">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Маркировка категории в заголовке</span><span class="sv-opt-sub">Отображать ярлык категории рядом с темой письма</span></span>
+                  <input id="opt-badge" type="checkbox" />
+                </label>
+                <label class="sv-check sv-switch-row">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Сворачивать переписки</span><span class="sv-opt-sub">Одна строка на цепочку писем с числом ответов</span></span>
+                  <input id="opt-threads" type="checkbox" />
+                </label>
+              </div>
+              <div class="sv-card">
+                <div class="sv-card-title">Письма и уведомления</div>
+                <label class="sv-check sv-switch-row">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Отложенные действия (7 секунд)</span><span class="sv-opt-sub">Даёт отменить удаление, «В спам» и отправку писем</span></span>
+                  <input id="opt-delayed" type="checkbox" />
+                </label>
+                <label class="sv-check sv-switch-row">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Уведомления о новых письмах</span><span class="sv-opt-sub">Показывать оповещения при получении новой почты</span></span>
+                  <input id="opt-notify" type="checkbox" />
+                </label>
+              </div>
+              <div class="sv-card">
+                <div class="sv-card-title">Система и синхронизация</div>
+                <label class="sv-check sv-switch-row">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Сворачивать в трей</span><span class="sv-opt-sub">При сворачивании и закрытии окна программа остаётся работать в фоне</span></span>
+                  <input id="opt-min-tray" type="checkbox" />
+                </label>
+                <label class="sv-check sv-switch-row">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Запускать при загрузке Windows</span><span class="sv-opt-sub">Автоматический старт после входа в систему</span></span>
+                  <input id="opt-autostart" type="checkbox" />
+                </label>
+                <label class="sv-check sv-switch-row">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Мгновенная доставка (IMAP IDLE)</span><span class="sv-opt-sub">Держит отдельное соединение с сервером; если почта перестала обновляться — выключите</span></span>
+                  <input id="opt-idle" type="checkbox" />
+                </label>
+              </div>
+            </div>
+
+            <div id="view-ai" class="settings-view hidden">
+              <div class="sv-head">
+                <div>
+                  <h2>ИИ (GigaChat)</h2>
+                  <p class="sv-hint">Ключ авторизации берётся в личном кабинете GigaChat (Sber Studio) → «Настройки API» → «Ключ авторизации». Хранится только на этом компьютере.</p>
+                </div>
+              </div>
+              <div id="gc-status-wrap" class="sv-banner">
+                <p id="gc-status" class="sv-banner-text"></p>
+              </div>
+              <div class="sv-card">
+                <div class="sv-card-title">Ключ авторизации</div>
+                <label class="sv-field">Base64-ключ
+                  <input id="gc-key" type="password" autocomplete="off" placeholder="вставьте ключ авторизации" />
+                </label>
+                <label class="sv-check"><input id="gc-show" type="checkbox" /> Показать ключ</label>
+                <div class="sv-actions">
+                  <button id="gc-save" class="btn-primary" type="button">Сохранить ключ</button>
+                  <button id="gc-check" class="btn-secondary" type="button">Проверить подключение</button>
+                </div>
+              </div>
+              <div class="sv-card">
+                <div class="sv-card-title">Где хранится</div>
+                <p class="sv-hint" style="margin:0">Файл: <code>%APPDATA%\Soroka\gigachat.json</code>. Если задана переменная окружения <code>SOROKA_GIGACHAT_KEY</code>, она важнее файла.</p>
+              </div>
+              <div class="sv-card sv-danger-zone">
+                <div class="sv-card-title">Опасная зона</div>
+                <div class="sv-danger-row">
+                  <span class="sv-hint" style="margin:0">Удалит сохранённый ключ с этого компьютера и отключит ИИ-функции.</span>
+                  <button id="gc-clear" class="btn-danger" type="button">Удалить ключ</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="view-data" class="settings-view hidden">
+              <div class="sv-head">
+                <div>
+                  <h2>Данные и журналы</h2>
+                  <p class="sv-hint">Настройки, письма и контакты хранятся локально в профиле Windows.</p>
+                </div>
+              </div>
+              <div class="sv-banner warn">
+                <span class="sv-banner-text">Пароли в файле аккаунтов лежат в открытом виде — не передавайте папку настроек третьим лицам.</span>
+              </div>
+              <div class="sv-card">
+                <div class="path-list">
+                  <div><span>Настройки и база</span><code id="data-path">%APPDATA%\Soroka</code><span class="path-acts"><button type="button" class="btn-plain" data-copy-target="data-path">Копировать</button><button id="open-data-dir" type="button">Открыть</button></span></div>
+                  <div><span>Логи</span><code id="logs-path">%APPDATA%\Soroka\logs</code><span class="path-acts"><button type="button" class="btn-plain" data-copy-target="logs-path">Копировать</button><button id="open-logs-dir" type="button">Открыть</button></span></div>
+                  <div><span>Программа</span><code id="program-path">папка установки</code><span class="path-acts"><button type="button" class="btn-plain" data-copy-target="program-path">Копировать</button><button id="open-program-dir" type="button">Открыть</button></span></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="view-backup" class="settings-view hidden">
+              <div class="sv-head">
+                <div>
+                  <h2>Резервные копии</h2>
+                  <p class="sv-hint">Создание и восстановление разделены, чтобы случайно не перезаписать рабочую базу.</p>
+                </div>
+              </div>
+              <div class="sv-card">
+                <div class="sv-card-title">Создать полную копию</div>
+                <p class="sv-hint" style="margin-top:0">Полная копия включает настройки, аккаунты, адресную книгу, черновики и базу писем. Храните архив в надёжном месте: в нём есть пароли.</p>
+                <label class="sv-field">Папка для копий
+                  <div class="backup-pick">
+                    <input id="backup-dir" type="text" placeholder="по умолчанию: Документы\POS Mail Backups" />
+                    <button id="backup-pick" class="btn-secondary" type="button">Выбрать…</button>
+                  </div>
+                </label>
+                <div class="backup-row">
+                  <button id="backup-create" class="btn-primary" type="button">Создать полную копию</button>
+                  <span id="backup-status" class="settings-status"></span>
+                </div>
+              </div>
+              <div class="sv-card sv-danger-zone">
+                <div class="sv-card-title">Восстановление из архива</div>
+                <p class="sv-hint" style="margin-top:0">После восстановления данные заменят текущие при следующем запуске программы.</p>
+                <div class="backup-restore">
+                  <label class="sv-field">Файл резервной копии (.zip)
+                    <input id="backup-path" type="text" placeholder="C:\Users\...\posmail-backup-....zip" />
+                  </label>
+                  <button id="backup-restore" class="btn-danger" type="button">Восстановить</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="view-account" class="settings-view hidden">
+              <div class="sv-head">
+                <div>
+                  <h2 id="settings-title">Настройка почты</h2>
+                  <p class="sv-hint">Быстрый выбор провайдера или ручная настройка. Пароль хранится только на этом компьютере.</p>
+                </div>
+              </div>
+              <div class="sv-card">
+                <div class="sv-card-title">Подключение</div>
+                <label class="sv-field">Провайдер
+                  <div id="settings-provider" class="dd" tabindex="0" role="button" aria-haspopup="listbox">
+                    <span id="settings-provider-label">Mail.ru</span>
+                    <span class="dd-arrow">▾</span>
+                    <div id="settings-provider-menu" class="dd-menu hidden"></div>
+                  </div>
+                </label>
+                <p id="settings-hint" class="sv-hint"></p>
+                <div class="sv-row">
+                  <label class="sv-field">Почта<input id="settings-email" type="email" autocomplete="off" placeholder="name@mail.ru" /></label>
+                  <label class="sv-field">Пароль или «пароль приложения»
+                    <span class="pass-wrap">
+                      <input id="settings-password" type="password" autocomplete="off" placeholder="для Gmail и Яндекса — пароль приложения" />
+                      <button id="settings-pass-toggle" class="pass-btn" type="button" title="Показать пароль">👁</button>
+                      <button id="settings-pass-copy" class="pass-btn" type="button" title="Скопировать пароль">⧉</button>
+                    </span>
+                  </label>
+                </div>
+              </div>
+              <details id="settings-servers-details" class="sv-card sv-details">
+                <summary class="sv-details-summary">
+                  <span class="sv-card-title" style="margin:0">Серверы IMAP / SMTP</span>
+                  <span id="settings-servers-summary" class="sv-details-meta">автоподстановка</span>
+                </summary>
+                <div class="sv-details-body">
+                  <div class="sv-row">
+                    <label class="sv-field">IMAP-сервер<input id="settings-imap-host" type="text" autocomplete="off" /></label>
+                    <label class="sv-field sv-port">Порт<input id="settings-imap-port" type="number" min="1" max="65535" /></label>
+                  </div>
+                  <div class="sv-row">
+                    <label class="sv-field">SMTP-сервер<input id="settings-smtp-host" type="text" autocomplete="off" /></label>
+                    <label class="sv-field sv-port">Порт<input id="settings-smtp-port" type="number" min="1" max="65535" /></label>
+                  </div>
+                </div>
+              </details>
+              <div class="sv-card">
+                <div class="sv-card-title">Синхронизация и корзина</div>
+                <div class="sv-row">
+                  <label class="sv-field">Проверять почту каждые<input id="settings-interval" type="number" min="0" max="1440" placeholder="0 — не проверять" /></label>
+                  <label class="sv-field sv-port">Единица
+                    <select id="settings-interval-unit">
+                      <option value="min">минут</option>
+                      <option value="sec">секунд</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="sv-check sv-switch-row" style="padding-bottom:0">
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Очищать корзину при выходе</span><span class="sv-opt-sub">Удаляет письма из корзины при закрытии программы</span></span>
+                  <input id="settings-empty-trash" type="checkbox" />
+                </label>
+              </div>
+              <div id="account-signature" class="acc-sign sv-card hidden">
+                <h3 class="acc-sign-title">Подпись ящика</h3>
+                <p class="sv-hint">Подставляется в конце письма. Макросы подставят данные при отправке: %FromName, %FromAddr, %ToName, %Subject, %Date, %Time, %Cursor (место курсора).</p>
+                <label class="sv-check"><input id="sig-enabled" type="checkbox" /> Добавлять подпись в новые письма</label>
+                <div class="sig-editor">
+                  <div class="sig-toolbar">
+                    <button type="button" data-macro="%FromName">%FromName</button>
+                    <button type="button" data-macro="%Date">%Date</button>
+                    <button type="button" data-macro="%Time">%Time</button>
+                    <button type="button" data-macro="%Cursor">%Cursor</button>
+                    <span class="sv-spring"></span>
+                    <button type="button" id="sig-improve" class="btn-secondary">✨ Улучшить</button>
+                  </div>
+                  <textarea id="sig-editor" rows="5" placeholder="С уважением, Александр Резников"></textarea>
+                  <div class="sig-editor-foot">
+                    <span id="sig-count">0 символов</span>
+                    <button type="button" id="sig-save" class="btn-plain">Сохранить подпись</button>
+                  </div>
+                </div>
+                <div id="sig-suggest" class="sig-suggest hidden"></div>
+              </div>
+              <div class="sv-card sv-danger-zone">
+                <div class="sv-card-title">Опасная зона</div>
+                <div class="sv-danger-row">
+                  <span class="sv-hint" style="margin:0">Отключит ящик и удалит его локальный кэш.</span>
+                  <button id="settings-delete" class="btn-danger hidden" type="button">Удалить ящик</button>
+                </div>
+              </div>
+              <div class="sv-sticky-actions">
+                <div id="settings-status" class="settings-status"></div>
+                <span class="sv-spring"></span>
+                <button id="settings-cancel" class="btn-plain" type="button">Отмена</button>
+                <button id="settings-save" class="btn-primary" type="button">Проверить и сохранить</button>
+              </div>
             </div>
           </div>
         </section>
