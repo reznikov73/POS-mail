@@ -723,8 +723,8 @@ fn header_from_fields(m: &imap::types::Fetch, fields: &[(String, String)]) -> Me
         format!("{name} <{addr}>")
     };
     let date = header_field(fields, "date").to_string();
-    let to = normalize_addr_list(&header_field(fields, "to"));
-    let cc = normalize_addr_list(&header_field(fields, "cc"));
+    let to = normalize_addr_list(header_field(fields, "to"));
+    let cc = normalize_addr_list(header_field(fields, "cc"));
     let seen = m
         .flags()
         .iter()
