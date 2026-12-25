@@ -25,6 +25,8 @@ export interface ReaderActionPayload {
   /** Исходное письмо из окна чтения (не зависит от выбора в главном окне). */
   origSubject?: string;
   origFrom?: string;
+  /** Черновик, созданный ИИ прямо из окна чтения. */
+  aiDraft?: boolean;
 }
 
 export interface ReaderFolderOption {
@@ -48,6 +50,38 @@ export const READER_GEOM_MIN: ReaderGeom = {
 };
 
 export const READER_GEOM_STORAGE_KEY = "soroka.readerGeom";
+
+export const COMPOSE_GEOM_DEFAULTS: ReaderGeom = {
+  w: 900,
+  h: 760,
+};
+
+export const COMPOSE_GEOM_MIN: ReaderGeom = {
+  w: 680,
+  h: 560,
+};
+
+export const COMPOSE_GEOM_STORAGE_KEY = "soroka.composeGeom";
+
+/** «1 строка», «2 строки», «5 строк». */
+export function formatLinesRu(n: number): string {
+  const abs = Math.abs(Math.trunc(n));
+  const d = abs % 10;
+  const dd = abs % 100;
+  const w =
+    d === 1 && dd !== 11 ? "строка" : d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? "строки" : "строк";
+  return `${abs} ${w}`;
+}
+
+/**
+ * Определяет, безопасно ли красить HTML-письмо в тёмную бумагу.
+ * Если письмо задаёт собственные цвета/фон, оставляем светлую бумагу, чтобы текст не стал нечитаемым.
+ */
+export function shouldUseDarkPaper(html: string, isDark: boolean): boolean {
+  if (!isDark) return false;
+  if (/\b(bgcolor|background(?:-color)?|color)\s*[:=]/i.test(html)) return false;
+  return true;
+}
 
 function isPositiveFinite(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v) && v > 0;
@@ -196,6 +230,7 @@ export function buildReaderActionPayload(params: {
   body: string;
   origSubject: string;
   origFrom: string;
+  aiDraft?: boolean;
 }): ReaderActionPayload {
   return {
     kind: params.kind,
@@ -207,5 +242,6 @@ export function buildReaderActionPayload(params: {
     body: params.body,
     origSubject: params.origSubject,
     origFrom: params.origFrom,
+    ...(params.aiDraft ? { aiDraft: true } : {}),
   };
 }

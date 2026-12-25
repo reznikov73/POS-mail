@@ -5,6 +5,9 @@ import {
   buildReaderActionPayload,
   computeNeighborIndex,
   findTargetFolderKey,
+  COMPOSE_GEOM_DEFAULTS,
+  COMPOSE_GEOM_MIN,
+  formatLinesRu,
   formatReaderPosition,
   formatReaderTitle,
   getMoveTargetFolders,
@@ -12,6 +15,7 @@ import {
   physicalToLogicalGeom,
   removeMessageAndPickNext,
   sanitizeReaderGeom,
+  shouldUseDarkPaper,
 } from "../src/reader-state.ts";
 
 describe("parseReaderPayload", () => {
@@ -150,5 +154,31 @@ describe("folders & list mutations", () => {
     assert.equal(p.origSubject, "Вопрос");
     assert.equal(p.origFrom, "Имя <a@b.ru>");
     assert.equal(p.subject, "Re: Вопрос");
+  });
+});
+
+
+describe("TASK-112 helpers", () => {
+  it("formats Russian line counts properly", () => {
+    assert.equal(formatLinesRu(1), "1 строка");
+    assert.equal(formatLinesRu(2), "2 строки");
+    assert.equal(formatLinesRu(4), "4 строки");
+    assert.equal(formatLinesRu(5), "5 строк");
+    assert.equal(formatLinesRu(11), "11 строк");
+    assert.equal(formatLinesRu(21), "21 строка");
+    assert.equal(formatLinesRu(24), "24 строки");
+  });
+
+  it("enables dark paper only when theme is dark and HTML has no explicit colors", () => {
+    assert.equal(shouldUseDarkPaper("<p>Привет</p>", true), true);
+    assert.equal(shouldUseDarkPaper("<p>Привет</p>", false), false);
+    assert.equal(shouldUseDarkPaper('<p style="color:#111">Привет</p>', true), false);
+    assert.equal(shouldUseDarkPaper('<table bgcolor="#fff"><tr><td>Hi</td></tr></table>', true), false);
+    assert.equal(shouldUseDarkPaper('<div style="background-color:#eee">Hi</div>', true), false);
+  });
+
+  it("keeps compose geometry defaults valid against min size", () => {
+    assert.equal(COMPOSE_GEOM_DEFAULTS.w >= COMPOSE_GEOM_MIN.w, true);
+    assert.equal(COMPOSE_GEOM_DEFAULTS.h >= COMPOSE_GEOM_MIN.h, true);
   });
 });

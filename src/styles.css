@@ -10,6 +10,7 @@
   --hover: rgba(255, 255, 255, 0.06);
   --sel: rgba(255, 255, 255, 0.1);
   --stroke: rgba(255, 255, 255, 0.095);
+  --line: rgba(255, 255, 255, 0.11);
   --stroke2: rgba(255, 255, 255, 0.055);
   --field: rgba(255, 255, 255, 0.055);
   --panel: rgba(255, 255, 255, 0.035);
@@ -31,7 +32,7 @@
   --shadow-menu: 0 14px 40px rgba(0, 0, 0, 0.55);
   --shadow-card: 0 26px 70px rgba(0, 0, 0, 0.6);
   --ai-text: #c9d4e2;
-  --titlebar-h: 42px;
+  --titlebar-h: 40px;
 }
 
 * { box-sizing: border-box; }
@@ -56,7 +57,7 @@ body {
   padding: 0 6px 0 14px;
   user-select: none;
 }
-.tb-left { display: flex; align-items: center; gap: 10px; }
+.tb-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
 /* TASK-057: глобальный поиск в шапке */
 .tb-search {
   flex: 1 1 auto;
@@ -87,7 +88,7 @@ body.reader-window .tb-search { display: none; }
   align-items: center;
   justify-content: center;
 }
-.appname { font-size: 13px; color: var(--text2); }
+.appname { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tb-btns { display: flex; align-items: center; gap: 2px; }
 .tb-sep {
   width: 1px;
@@ -125,6 +126,7 @@ body.reader-window .tb-search { display: none; }
 #win-max,
 #win-close { width: 34px; min-width: 34px; padding: 0; }
 .tb-btns .icon-only:hover { background: var(--hover); color: var(--text); }
+#win-min svg, #win-max svg, #win-close svg { width: 12px; height: 12px; display: block; }
 #win-close:hover { background: #c42b1c; color: #ffffff; }
 #refresh-btn.spinning { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -2088,6 +2090,7 @@ html[data-theme="dark"] mark.search-hit { background: rgba(255, 214, 102, 0.28);
   font-weight: 600;
   pointer-events: none;
 }
+body.compose-window .compose-drop { top: var(--titlebar-h); }
 .compose-drop.hidden { display: none; }
 
 /* ===== TASK-033: кнопка в тосте ===== */
@@ -2422,7 +2425,7 @@ body.has-unread .appicon img {
 /* ===== TASK-043: светлая тема по макету ===== */
 html[data-theme="light"]{
   --text:#1a2233; --text2:#5d6b85; --text3:#6f7a8f; --text-strong:#0f1626;
-  --stroke:#e3e7ee; --stroke2:#eef1f5; --edge:#e3e7ee;
+  --stroke:#e3e7ee; --stroke2:#eef1f5; --edge:#e3e7ee; --line:#e3e7ee;
   --hover:#eef1f6; --sel:#e8ebf5;
   --field:#ffffff; --surface1:#ffffff; --surface2:#f7f8fa;
   --bg-app:#f7f8fa; --bg-card:#ffffff; --bg-elev:#ffffff; --bg-elev-solid:#ffffff;
@@ -2507,9 +2510,7 @@ body.reader-window #status-bar{display:none}
 body.reader-window #titlebar{border-bottom:1px solid var(--stroke)}
 body.reader-window #message-view .pane-content{padding:14px 16px}
 body.reader-window .reading-back{display:none}
-body.reader-window .msg-actions,
-body.reader-window #ai-summary,
-body.reader-window #translation-card{display:none}
+body.reader-window .msg-actions{display:none}
 
 /* ===== TASK-045: отправитель и действия по макету ===== */
 .msg-from{display:flex;flex-direction:column;gap:2px}
@@ -2555,21 +2556,13 @@ body.reader-window #ai-btn,
 body.reader-window #notspam-btn,
 body.reader-window #trash-btn,
 body.reader-window #msg-more-btn,
-body.reader-window #msg-more,
-body.reader-window #ai-summary,
-body.reader-window #translation-card{display:none}
+body.reader-window #msg-more{display:none}
 
 /* TASK-047: панель ящиков не уже 220 px (в развёрнутом виде), разделитель учитывает этот минимум */
 html[data-theme="light"] #folder-tree:not(.strip):not(.plate){min-width:220px}
 
-/* ===== TASK-048: панель действий окна письма ===== */
-.reader-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
-.reader-actions button{height:27px;padding:0 10px;border:1px solid #cfd6df;border-radius:7px;background:#fff;color:#3f4854;font-size:12px;cursor:pointer}
-.reader-actions button:hover{background:#f3f6fb;border-color:#b9c3cf}
-.reader-actions button.primary{background:var(--accent);border-color:var(--accent-hover);color:var(--accent-ink);font-weight:600}
-.reader-actions button.primary:hover{background:var(--accent-hover)}
-.reader-actions .reader-nav{width:27px;padding:0;font-size:14px}
-#reader-move-select{height:27px;border:1px solid #cfd6df;border-radius:7px;background:#fff;color:#3f4854;font-size:12px;padding:0 6px;max-width:180px}
+/* ===== TASK-048 / TASK-112: базовые стили панели действий окна письма (токены темы) ===== */
+.reader-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
 
 /* ===== TASK-049: нативные окна и данные ===== */
 body.settings-window #titlebar,
@@ -2581,11 +2574,9 @@ body.compose-window #app,
 body.settings-window #status-bar,
 body.compose-window #status-bar{display:none}
 body.settings-window #settings-overlay{position:static;inset:auto;display:flex;background:var(--bg-app);padding:0;z-index:1}
-body.settings-window .settings-shell{width:100%;height:calc(100vh - 40px);max-height:none;border-radius:0;border:0;box-shadow:none}
+body.settings-window .settings-shell{width:100%;height:calc(100vh - var(--titlebar-h));max-height:none;border-radius:0;border:0;box-shadow:none}
 body.settings-window #settings-x{display:none}
-body.compose-window #compose-overlay{position:static;inset:auto;display:flex;background:var(--bg-app);padding:0;z-index:1}
-body.compose-window .compose-card,
-body.compose-window .compose-card.compose-mail{width:100%;max-width:none;height:100vh;max-height:none;border-radius:0;border:0;box-shadow:none;padding:24px 28px}
+/* TASK-112: единые правила body.compose-window находятся ниже (секция TASK-101 / TASK-112). */
 body.compose-window #compose-x{display:none}
 body.reader-window #message-view .pane-content{padding:16px 20px}
 .path-list{border-top:1px solid var(--stroke);margin-top:12px}
@@ -2608,7 +2599,7 @@ body.settings-window{background:var(--bg-card)}
 /* TASK-051: быстрое окно настроек с собственным заголовком */
 body.settings-window #titlebar{display:flex}
 body.settings-window #titlebar .tb-btns > :not(#win-min):not(#win-max):not(#win-close){display:none}
-body.settings-window #settings-overlay{height:calc(100vh - 40px)}
+body.settings-window #settings-overlay{height:calc(100vh - var(--titlebar-h))}
 /* ===== общие ручки растягивания окон без системной рамки ===== */
 body.settings-window .win-resize,
 body.reader-window .win-resize,
@@ -2616,7 +2607,7 @@ body.compose-window .win-resize,
 body.main-window .win-resize,
 body.contacts-window .win-resize { position: fixed; z-index: 200; background: transparent; }
 body.settings-window .rz-n, body.reader-window .rz-n, body.compose-window .rz-n,
-body.main-window .rz-n, body.contacts-window .rz-n { top: 0; left: 8px; right: 8px; height: 8px; cursor: n-resize; }
+body.main-window .rz-n, body.contacts-window .rz-n { top: 0; left: 16px; right: 16px; height: 4px; cursor: n-resize; }
 body.settings-window .rz-s, body.reader-window .rz-s, body.compose-window .rz-s,
 body.main-window .rz-s, body.contacts-window .rz-s { bottom: 0; left: 8px; right: 8px; height: 8px; cursor: s-resize; }
 body.settings-window .rz-e, body.reader-window .rz-e, body.compose-window .rz-e,
@@ -2631,8 +2622,10 @@ body.settings-window .rz-se, body.reader-window .rz-se, body.compose-window .rz-
 body.main-window .rz-se, body.contacts-window .rz-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: se-resize; }
 body.settings-window .rz-sw, body.reader-window .rz-sw, body.compose-window .rz-sw,
 body.main-window .rz-sw, body.contacts-window .rz-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: sw-resize; }
+body.reader-window .rz-ne, body.reader-window .rz-nw, body.reader-window .rz-se, body.reader-window .rz-sw,
 body.compose-window .rz-ne, body.compose-window .rz-nw, body.compose-window .rz-se, body.compose-window .rz-sw,
 body.main-window .rz-ne, body.main-window .rz-nw, body.main-window .rz-se, body.main-window .rz-sw { width: 16px; height: 16px; }
+body.reader-window .win-resize:hover,
 body.compose-window .win-resize:hover,
 body.main-window .win-resize:hover { background: var(--accent-weak); }
 
@@ -5176,5 +5169,274 @@ body.reader-window #body-attachments {
   body.reader-window #body-frame {
     border: 0;
     border-radius: 0;
+  }
+}
+
+
+/* ===== TASK-112: полировка отдельных окон чтения и нового письма ===== */
+
+/* Кнопка выбора отправителя и встроенные панели в окне письма */
+.cf-from-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cf-from-inline.hidden {
+  display: none;
+}
+.cf-from-inline .cf-label {
+  width: auto;
+  font-size: 11.5px;
+  color: var(--text3);
+}
+.cf-from-inline select {
+  height: 28px;
+  padding: 0 22px 0 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: var(--field);
+  color: var(--text2);
+  font-size: 12px;
+  font-family: inherit;
+  max-width: 240px;
+  outline: none;
+  cursor: pointer;
+}
+.cf-from-inline select:hover {
+  border-color: var(--accent-line);
+  color: var(--text);
+}
+
+.compose-inline-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-top: 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface2, var(--field));
+  font-size: 12px;
+  color: var(--text);
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+.compose-inline-bar.hidden {
+  display: none;
+}
+.compose-inline-bar .cf-label {
+  width: auto;
+  font-size: 11.5px;
+  color: var(--text3);
+}
+.compose-inline-bar input {
+  flex: 1 1 220px;
+  min-width: 140px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.compose-inline-bar button {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: var(--surface1);
+  color: var(--text2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.compose-inline-bar button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.compose-inline-bar button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.compose-inline-bar button.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.compose-inline-bar button.danger {
+  color: var(--danger);
+  border-color: rgba(220, 38, 38, 0.35);
+}
+.compose-inline-bar button.danger:hover {
+  background: rgba(220, 38, 38, 0.1);
+}
+.compose-inline-bar button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text3);
+}
+.compose-discard-bar {
+  background: var(--accent-weak);
+  border-color: var(--accent-line);
+}
+.compose-discard-bar > span {
+  font-weight: 500;
+  margin-right: auto;
+}
+
+/* В отдельном окне редактора убираем дублирующий h2 и cursor:grab */
+body.compose-window .compose-head h2,
+body.compose-window #compose-title {
+  display: none;
+}
+body.compose-window .compose-head {
+  padding: 0 0 10px;
+  min-height: 36px;
+}
+body.compose-window .compose-card h2 {
+  cursor: default;
+}
+body.compose-window .compose-card.compose-mail {
+  padding: 12px 24px 14px;
+}
+/* Комфортная ширина строк, при этом скроллбар остаётся у правого края окна */
+body.compose-window .compose-card.compose-mail .cf-body {
+  max-width: none;
+  width: 100%;
+  padding: 16px max(12px, calc((100% - 82ch) / 2)) 24px;
+}
+body.compose-window .compose-card.compose-mail #compose-draft {
+  border-color: var(--stroke);
+  background: var(--surface1);
+}
+body.compose-window .compose-card.compose-mail #compose-cancel {
+  border-color: var(--stroke2);
+}
+
+/* Отдельное окно чтения: единый скролл документа, без двойных полос и пустой полосы справа */
+body.reader-window .tb-btns {
+  flex: none;
+}
+body.reader-window .msg-title {
+  cursor: default;
+}
+body.reader-window #reader-actions {
+  gap: 6px 8px;
+  padding: 9px 18px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+body.reader-window .ra-group {
+  flex-wrap: nowrap;
+  flex: none;
+}
+body.reader-window .ra-right {
+  flex: none;
+  margin-left: auto;
+}
+body.reader-window .reader-actions button.hidden,
+body.reader-window #reader-images-btn.hidden,
+body.reader-window #reader-notspam-btn.hidden,
+body.reader-window #reader-attach-jump.hidden {
+  display: none;
+}
+body.reader-window .reader-actions button.ra-accent {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: var(--accent-weak);
+  font-weight: 500;
+}
+body.reader-window .reader-actions button.is-unread {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: var(--accent-weak);
+}
+body.reader-window #message-details {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+body.reader-window #ai-summary,
+body.reader-window #translation-card {
+  flex: 0 0 auto;
+  margin: 0 0 14px;
+}
+body.reader-window #ai-summary.hidden,
+body.reader-window #translation-card.hidden {
+  display: none;
+}
+body.reader-window #body-text {
+  flex: 0 0 auto;
+  overflow: visible;
+  min-height: 0;
+  max-width: 82ch;
+  width: 100%;
+  padding: 16px 20px;
+  padding-right: 20px;
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+body.reader-window #body-frame {
+  flex: 0 0 auto;
+  min-height: 220px;
+  width: 100%;
+  border: 1px solid var(--stroke2);
+  border-radius: 8px;
+  background: transparent;
+}
+body.reader-window #quote-wrap {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+  margin-top: 12px;
+}
+body.reader-window #body-attachments {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke2);
+}
+
+@media (max-width: 960px) {
+  body.reader-window #reader-actions {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+@media print {
+  body.reader-window,
+  body.reader-window #app,
+  body.reader-window #message-view,
+  body.reader-window #message-view .pane-content,
+  body.reader-window #message-details {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  body.reader-window #titlebar,
+  body.reader-window #reader-actions,
+  body.reader-window #body-status,
+  body.reader-window .win-resize,
+  body.reader-window #toast {
+    display: none !important;
+  }
+  body.reader-window #body-frame {
+    border: 0 !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
   }
 }

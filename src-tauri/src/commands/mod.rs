@@ -1488,6 +1488,10 @@ pub fn apply_appearance(window: tauri::Window, transparent: bool) -> Result<(), 
 pub struct DraftInput {
     pub id: String,
     pub to: String,
+    #[serde(default)]
+    pub cc: Option<String>,
+    #[serde(default)]
+    pub bcc: Option<String>,
     pub subject: String,
     pub body: String,
     pub files: Option<Vec<smtp::AttachmentInput>>,
@@ -1530,8 +1534,19 @@ pub async fn save_draft(
         } else {
             draft.to.trim().to_string()
         };
-        let msg = smtp::build_message(&cfg, &to_for_build, &draft.subject, &draft.body, &atts)
-            .map_err(|e| e.to_string())?;
+        let cc = draft.cc.unwrap_or_default();
+        let bcc = draft.bcc.unwrap_or_default();
+        let msg = smtp::build_message_full(
+            &cfg,
+            &to_for_build,
+            &cc,
+            &bcc,
+            &draft.subject,
+            &draft.body,
+            None,
+            &atts,
+        )
+        .map_err(|e| e.to_string())?;
         let raw = insert_draft_header(&msg.formatted(), &draft.id);
 
         let mut store = Store::open_default().map_err(|e| e.to_string())?;
@@ -1554,15 +1569,22 @@ pub async fn save_draft(
         {
             let _ = imap::delete_permanently(&cfg, &folder, old);
         }
+        let attachments = if files.is_empty() {
+            None
+        } else {
+            serde_json::to_string(&files).ok()
+        };
         let rec = DraftRecord {
             account: acc_id,
             id: draft.id,
             folder,
             uid,
             to_addr: draft.to,
+            cc_addr: cc,
+            bcc_addr: bcc,
             subject: draft.subject,
             body: draft.body,
-            attachments: None,
+            attachments,
             updated_at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)

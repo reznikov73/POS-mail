@@ -7,13 +7,13 @@ use lettre::message::{Attachment, Mailbox, Message, MultiPart, SinglePart, heade
 use lettre::transport::smtp::SmtpTransport;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 const SEND_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// Вложение из запроса на отправку (base64 от интерфейса).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentInput {
     pub name: String,

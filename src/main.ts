@@ -4,7 +4,15 @@ import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { ReaderActionPayload } from "./reader-state.ts";
+import {
+  COMPOSE_GEOM_DEFAULTS,
+  COMPOSE_GEOM_MIN,
+  COMPOSE_GEOM_STORAGE_KEY,
+  physicalToLogicalGeom,
+  sanitizeReaderGeom,
+  shouldUseDarkPaper,
+  type ReaderActionPayload,
+} from "./reader-state.ts";
 import {
   initReaderWindow as initDetachedReaderWindow,
   openMessageWindow as openDetachedMessageWindow,
@@ -186,8 +194,11 @@ type DraftData = {
   folder: string;
   uid: number | null;
   to_addr: string;
+  cc_addr?: string;
+  bcc_addr?: string;
   subject: string;
   body: string;
+  attachments?: string | null;
   updated_at: number;
 };
 let editingDraft: DraftData | null = null;
@@ -915,7 +926,9 @@ function renderBody(res: BodyPayload): void {
         : "";
     }
     const cq = collapseQuotedHtml(res.html);
-    bodyFrame.srcdoc = wrapHtml(cq ? cq.html : res.html, false);
+    const html = cq ? cq.html : res.html;
+    const isDark = document.documentElement.dataset.theme !== "light";
+    bodyFrame.srcdoc = wrapHtml(html, false, shouldUseDarkPaper(html, isDark));
     bodyFrame.classList.remove("hidden");
     if (bodyText) bodyText.classList.add("hidden");
     imagesBtn?.classList.toggle("hidden", !/<img[^>]*\ssrc=/i.test(res.html));
@@ -941,7 +954,7 @@ function renderBody(res: BodyPayload): void {
         quote.textContent = parts.quote;
         quote.classList.add("hidden");
         toggle.dataset.lines = String(parts.lines);
-        toggle.textContent = `Показать цитату · ${parts.lines} строк`;
+        toggle.textContent = `Показать цитату · ${pluralStrok(parts.lines)}`;
       }
     }
     return;
@@ -2164,23 +2177,28 @@ async function moveToFolder(target: string, uids: number[]): Promise<void> {
   }
 }
 
-function wrapHtml(html: string, showImages: boolean): string {
+function wrapHtml(html: string, showImages: boolean, darkPaper = false): string {
   const imgSrc = showImages ? "data: http: https:" : "data:";
+  const bg = darkPaper ? "#1e2028" : "#ffffff";
+  const fg = darkPaper ? "#e5e7eb" : "#1f2430";
+  const link = darkPaper ? "#9fa6ff" : "#2f6fd8";
+  const scheme = darkPaper ? "dark" : "light";
   return [
     "<!doctype html><html><head><meta charset=\"utf-8\">",
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src ",
     imgSrc,
     ";\">",
     "<style>",
+    `html, body { color-scheme: ${scheme}; background: ${bg}; color: ${fg}; }`,
     "body { font-family: \"Segoe UI\", system-ui, sans-serif; font-size: 14px;",
-    "color: #1f2430; margin: 12px; word-break: break-word; }",
-    "img { max-width: 100%; }",
+    "line-height: 1.55; margin: 16px 20px; word-break: break-word; }",
+    "img { max-width: 100%; height: auto; }",
     "table { max-width: 100%; border-collapse: collapse; }",
     "td { padding: 2px 4px; }",
-    "a { color: #2f6fd8; cursor: pointer; }",
+    `a { color: ${link}; cursor: pointer; }`,
     "a:hover { text-decoration: underline; }",
     "details.quote { margin-top: 14px; }",
-    "details.quote > summary { cursor: pointer; color: #2f6fd8; font-size: 13px; padding: 6px 0; }",
+    `details.quote > summary { cursor: pointer; color: ${link}; font-size: 13px; padding: 6px 0; }`,
     "details.quote[open] > summary { margin-bottom: 6px; }",
     "</style></head><body>",
     html,
@@ -2228,6 +2246,20 @@ function installBodyLinkHandler(): void {
     openLink(link);
   };
 
+  const fitReaderFrame = (): void => {
+    if (!document.body.classList.contains("reader-window")) {
+      frame.style.height = "";
+      return;
+    }
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    const h = Math.max(
+      180,
+      doc.documentElement?.scrollHeight ?? 0,
+      doc.body?.scrollHeight ?? 0,
+    );
+    frame.style.height = `${h + 4}px`;
+  };
   frame.addEventListener("load", () => {
     const doc = frame.contentDocument;
     if (!doc) return;
@@ -2239,7 +2271,16 @@ function installBodyLinkHandler(): void {
       },
       true,
     );
+    doc.querySelectorAll("details").forEach((d) => {
+      d.addEventListener("toggle", () => window.requestAnimationFrame(fitReaderFrame));
+    });
+    doc.querySelectorAll("img").forEach((img) => {
+      if (!img.complete) img.addEventListener("load", fitReaderFrame, { once: true });
+    });
+    fitReaderFrame();
+    window.setTimeout(fitReaderFrame, 120);
   });
+  window.addEventListener("resize", fitReaderFrame);
 }
 
 /** TASK-016: ключ папки — "ящик::имя" (см. accounts.rs::folder_key). */
@@ -2925,7 +2966,68 @@ function fillSignatureSelect(selected: string | null): void {
     o.textContent = "Подпись ящика";
     composeSignature.appendChild(o);
   }
-  composeSignature.value = sig && selected ? "account" : "";
+  const extra = (settingsData?.signatures ?? []).filter((s) => s.name.trim() && s.text.trim());
+  for (const s of extra) {
+    const o = document.createElement("option");
+    o.value = s.name;
+    o.textContent = s.name;
+    composeSignature.appendChild(o);
+  }
+  const hasSelected = selected && Array.from(composeSignature.options).some((o) => o.value === selected);
+  composeSignature.value = hasSelected ? selected : sig && selected ? "account" : "";
+}
+
+function fillComposeFromSelect(): void {
+  const wrap = document.getElementById("compose-from-wrap");
+  const sel = document.getElementById("compose-from") as HTMLSelectElement | null;
+  if (!wrap || !sel) return;
+  sel.innerHTML = "";
+  for (const a of accounts) {
+    const o = document.createElement("option");
+    o.value = a.id;
+    o.textContent = a.email;
+    sel.appendChild(o);
+  }
+  if (activeAccountId && accounts.some((a) => a.id === activeAccountId)) {
+    sel.value = activeAccountId;
+  } else if (accounts[0]) {
+    activeAccountId = accounts[0].id;
+    sel.value = accounts[0].id;
+  }
+  wrap.classList.toggle("hidden", accounts.length <= 1);
+}
+
+function parseDraftAttachments(raw: string | null | undefined): typeof composeAttachments {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw) as unknown;
+    if (!Array.isArray(arr)) return [];
+    const out: typeof composeAttachments = [];
+    for (const item of arr) {
+      if (!item || typeof item !== "object") continue;
+      const o = item as Record<string, unknown>;
+      if (typeof o.name !== "string" || typeof o.dataB64 !== "string") continue;
+      const mime = typeof o.mime === "string" && o.mime ? o.mime : "application/octet-stream";
+      const approxSize = Math.max(0, Math.floor((o.dataB64.length * 3) / 4));
+      out.push({ name: o.name, mime, dataB64: o.dataB64, size: approxSize });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+let composeInitialSnapshot = "";
+
+function composeSnapshot(): string {
+  return JSON.stringify([
+    normalizeRecipients(composeTo?.value ?? ""),
+    normalizeRecipients(composeCc?.value ?? ""),
+    normalizeRecipients(composeBcc?.value ?? ""),
+    composeSubject?.value.trim() ?? "",
+    composeText().trim(),
+    composeAttachments.map((a) => a.name),
+  ]);
 }
 
 /** Экранирование текста в HTML (TASK-042). */
@@ -3026,22 +3128,36 @@ function openCompose(prefill?: {
   currentDraftId = editingDraft?.id ?? newDraftId();
   lastDraftPayload = "";
   if (composeSaved) composeSaved.textContent = "";
-  if (composeTitle) composeTitle.textContent = prefill?.title ?? "Новое письмо";
-  if (composeTo) composeTo.value = prefill?.to ?? "";
-  if (composeCc) composeCc.value = prefill?.cc ?? "";
-  if (composeBcc) composeBcc.value = prefill?.bcc ?? "";
-  setComposeExtraRow("cc", Boolean(prefill?.cc?.trim()));
-  setComposeExtraRow("bcc", Boolean(prefill?.bcc?.trim()));
-  if (composeSubject) composeSubject.value = prefill?.subject ?? "";
+  const winTitle = prefill?.title ?? "Новое письмо";
+  if (composeTitle) composeTitle.textContent = winTitle;
+  const barName = document.querySelector<HTMLElement>("#titlebar .appname");
+  if (barName && document.body.classList.contains("compose-window")) {
+    const t = `POS Mail — ${winTitle}`;
+    barName.textContent = t;
+    barName.title = t;
+    document.title = t;
+  }
+  const initCc = prefill?.cc ?? prefill?.draft?.cc_addr ?? "";
+  const initBcc = prefill?.bcc ?? prefill?.draft?.bcc_addr ?? "";
+  if (composeTo) composeTo.value = prefill?.to ?? prefill?.draft?.to_addr ?? "";
+  if (composeCc) composeCc.value = initCc;
+  if (composeBcc) composeBcc.value = initBcc;
+  setComposeExtraRow("cc", Boolean(initCc.trim()));
+  setComposeExtraRow("bcc", Boolean(initBcc.trim()));
+  if (composeSubject) composeSubject.value = prefill?.subject ?? prefill?.draft?.subject ?? "";
   if (prefill?.bodyHtml) setComposeHtml(prefill.bodyHtml);
   else if ((prefill?.body ?? "").includes("<")) setComposeHtml(prefill?.body ?? "");
   else setComposeText(prefill?.body ?? "");
   activeSignatureBlock = "";
+  fillComposeFromSelect();
   const sig = prefill?.draft ? null : defaultSignature();
   fillSignatureSelect(sig ? "account" : null);
   if (!prefill?.draft && !prefill?.bodyHtml) applySignature(sig ? "account" : null);
-  composeAttachments = [];
+  composeAttachments = prefill?.draft ? parseDraftAttachments(prefill.draft.attachments) : [];
   renderComposeAttachments();
+  document.getElementById("compose-discard-confirm")?.classList.add("hidden");
+  document.getElementById("compose-link-bar")?.classList.add("hidden");
+  composeInitialSnapshot = composeSnapshot();
   composeOverlay?.classList.remove("hidden");
   composeTo?.focus();
   startDraftAutosave();
@@ -3063,10 +3179,12 @@ function stopDraftAutosave(): void {
 /** Сохраняет письмо в папку черновиков (локально + IMAP APPEND). */
 async function saveDraftNow(silent: boolean): Promise<void> {
   const to = normalizeRecipients(composeTo?.value ?? "");
+  const cc = normalizeRecipients(composeCc?.value ?? "");
+  const bcc = normalizeRecipients(composeBcc?.value ?? "");
   const subject = composeSubject?.value.trim() ?? "";
   const body = composeHtml();
-  if (!to && !subject && !composeText().trim()) return;
-  const payload = JSON.stringify([to, subject, body, composeAttachments.map((a) => a.name)]);
+  if (!to && !cc && !bcc && !subject && !composeText().trim() && composeAttachments.length === 0) return;
+  const payload = JSON.stringify([to, cc, bcc, subject, body, composeAttachments.map((a) => a.name)]);
   if (payload === lastDraftPayload) {
     if (!silent) showToast("Черновик уже сохранён");
     return;
@@ -3077,9 +3195,11 @@ async function saveDraftNow(silent: boolean): Promise<void> {
       draft: {
         id: editingDraft?.id ?? currentDraftId,
         to,
+        cc,
+        bcc,
         subject,
         body,
-        files: composeAttachments.map((a) => ({ name: a.name, mime: a.mime, dataB64: a.dataB64, size: a.size })),
+        files: composeAttachments.map((a) => ({ name: a.name, mime: a.mime, dataB64: a.dataB64 })),
       },
     });
     editingDraft = rec;
@@ -3127,6 +3247,7 @@ type PendingPayload = {
   html: string;
   files: { name: string; mime: string; dataB64: string; size: number }[];
   draftId: string | null;
+  reply?: { folder: string; uid: number; subject: string; from: string };
 };
 
 let pendingSend: { payload: PendingPayload; timer: number } | null = null;
@@ -3201,6 +3322,7 @@ async function doSend(p: PendingPayload): Promise<void> {
       bcc: p.bcc,
       subject: p.subject,
       bodyHtml: p.html,
+      reply: p.reply,
     });
     composeAttachments = p.files;
     renderComposeAttachments();
@@ -3228,6 +3350,7 @@ function cancelSend(): void {
     bcc: p.bcc,
     subject: p.subject,
     bodyHtml: p.html,
+    reply: p.reply,
   });
   composeAttachments = p.files;
   renderComposeAttachments();
@@ -3257,9 +3380,15 @@ async function sendCompose(): Promise<void> {
     html,
     files: composeAttachments.map((a) => ({ name: a.name, mime: a.mime, dataB64: a.dataB64, size: a.size })),
     draftId: editingDraft?.id ?? null,
+    reply: composeReplyCtx ?? undefined,
   };
   if (document.body.classList.contains("compose-window")) {
-    await emitTo("main", "compose-send", payload);
+    try {
+      await emitTo("main", "compose-send", payload);
+    } catch (err) {
+      showToast(`Не удалось передать письмо главному окну: ${String(err)}`);
+      return;
+    }
     editingDraft = null;
     lastDraftPayload = "";
     if (composeTo) composeTo.value = "";
@@ -3306,12 +3435,55 @@ function initComposeFormatting(): void {
       document.execCommand(cmd, false);
     });
   });
+  const linkBar = document.getElementById("compose-link-bar");
+  const linkInput = document.getElementById("compose-link-url") as HTMLInputElement | null;
+  let savedLinkRange: Range | null = null;
+  const closeLinkBar = (): void => {
+    linkBar?.classList.add("hidden");
+    savedLinkRange = null;
+  };
+  const applyLink = (): void => {
+    const raw = (linkInput?.value ?? "").trim();
+    if (!raw || raw === "https://") {
+      closeLinkBar();
+      return;
+    }
+    const url = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+    composeBody?.focus();
+    if (savedLinkRange) {
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(savedLinkRange);
+    }
+    document.execCommand("createLink", false, url);
+    closeLinkBar();
+  };
   document.getElementById("compose-link")?.addEventListener("mousedown", (e) => e.preventDefault());
   document.getElementById("compose-link")?.addEventListener("click", () => {
-    const url = window.prompt("Адрес ссылки", "https://");
-    if (!url) return;
-    composeBody?.focus();
-    document.execCommand("createLink", false, url);
+    if (!linkBar || !linkInput) return;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && composeBody?.contains(sel.anchorNode)) {
+      savedLinkRange = sel.getRangeAt(0).cloneRange();
+    } else {
+      savedLinkRange = null;
+    }
+    linkInput.value = "https://";
+    linkBar.classList.remove("hidden");
+    linkInput.focus();
+    linkInput.select();
+  });
+  document.getElementById("compose-link-apply")?.addEventListener("click", applyLink);
+  document.getElementById("compose-link-cancel")?.addEventListener("click", closeLinkBar);
+  linkInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      applyLink();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeLinkBar();
+      composeBody?.focus();
+    }
   });
   (["cc", "bcc"] as const).forEach((kind) => {
     const btn = document.getElementById(`compose-tgl-${kind}`);
@@ -6166,6 +6338,37 @@ function openSettingsWindow(view: string): void {
   }
 }
 
+const WIN_MAX_SVG =
+  `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="0.8"/></svg>`;
+const WIN_RESTORE_SVG =
+  `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true"><rect x="2" y="3.6" width="6.2" height="6.2" rx="0.7"/><path d="M4 3.6V2.6a.7.7 0 0 1 .7-.7h4.6a.7.7 0 0 1 .7.7v4.6a.7.7 0 0 1-.7.7H8.2"/></svg>`;
+
+function syncWindowMaxIcon(win: ReturnType<typeof getCurrentWindow>): void {
+  const btn = document.getElementById("win-max");
+  if (!btn) return;
+  const paint = async (): Promise<void> => {
+    const max = await win.isMaximized().catch(() => false);
+    btn.innerHTML = max ? WIN_RESTORE_SVG : WIN_MAX_SVG;
+    const label = max ? "Восстановить" : "Развернуть";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  };
+  void paint();
+  void win.onResized(() => {
+    void paint();
+  });
+}
+
+function readSavedComposeGeom() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMPOSE_GEOM_STORAGE_KEY) ?? "null") as unknown;
+    const geom = sanitizeReaderGeom(raw, COMPOSE_GEOM_MIN.w, COMPOSE_GEOM_MIN.h);
+    return raw ? geom : { ...COMPOSE_GEOM_DEFAULTS };
+  } catch {
+    return { ...COMPOSE_GEOM_DEFAULTS };
+  }
+}
+
 function openComposeWindow(prefill?: {
   title?: string;
   to?: string;
@@ -6184,18 +6387,20 @@ function openComposeWindow(prefill?: {
   } catch {
     /* без предзаполнения */
   }
+  const geom = readSavedComposeGeom();
   try {
     const w = new WebviewWindow(label, {
       url: `index.html?compose=1&key=${encodeURIComponent(key)}`,
-      title: prefill?.title ? `POS Mail - ${prefill.title}` : "POS Mail - письмо",
-      width: 900,
-      height: 760,
-      minWidth: 680,
-      minHeight: 560,
+      title: prefill?.title ? `POS Mail — ${prefill.title}` : "POS Mail — письмо",
+      width: geom.w,
+      height: geom.h,
+      minWidth: COMPOSE_GEOM_MIN.w,
+      minHeight: COMPOSE_GEOM_MIN.h,
       // TASK-109: как и остальные окна — своя шапка и ручки, системная рамка
       // в редакторе тянула содержимое медленно.
       decorations: false,
       resizable: false,
+      shadow: true,
       center: true,
     });
     void w.setFocus();
@@ -6422,15 +6627,47 @@ async function initSettingsWindow(view: string): Promise<void> {
 function initComposeWindowChrome(): void {
   const win = getCurrentWindow();
   initWindowDrag(win);
-  addResizeHandles(win, 680, 560);
+  addResizeHandles(win, COMPOSE_GEOM_MIN.w, COMPOSE_GEOM_MIN.h);
+  syncWindowMaxIcon(win);
   const name = document.querySelector<HTMLElement>("#titlebar .appname");
-  if (name) name.textContent = "POS Mail — письмо";
+  if (name) {
+    name.textContent = "POS Mail — письмо";
+    name.title = name.textContent;
+  }
   document.getElementById("win-min")?.addEventListener("click", () => void win.minimize());
   document.getElementById("win-max")?.addEventListener("click", () => void win.toggleMaximize());
   document.getElementById("win-close")?.addEventListener("click", () => void win.close());
   document.getElementById("titlebar")?.addEventListener("dblclick", (e) => {
     if ((e.target as HTMLElement).closest("button")) return;
     void win.toggleMaximize();
+  });
+}
+
+function initComposeGeometry(): void {
+  const win = getCurrentWindow();
+  let timer: number | undefined;
+  const save = async (): Promise<void> => {
+    try {
+      if (await win.isMaximized().catch(() => false)) return;
+      const [size, scale] = await Promise.all([win.innerSize(), win.scaleFactor()]);
+      const geom = physicalToLogicalGeom(
+        size.width,
+        size.height,
+        scale,
+        COMPOSE_GEOM_MIN.w,
+        COMPOSE_GEOM_MIN.h,
+      );
+      localStorage.setItem(COMPOSE_GEOM_STORAGE_KEY, JSON.stringify(geom));
+    } catch {
+      /* размер не сохранился */
+    }
+  };
+  void win.onResized(() => {
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      void save();
+    }, 180);
   });
 }
 
@@ -6447,6 +6684,10 @@ async function initComposeWindow(): Promise<void> {
   document.getElementById("app")?.classList.add("hidden");
   composeOverlay?.classList.remove("hidden");
   initComposeWindowChrome();
+  initComposeGeometry();
+  window.addEventListener("storage", (e) => {
+    if (e.key === THEME_KEY || e.key === null) applyTheme(currentTheme(), false);
+  });
   try {
     accounts = await invoke<AccountView[]>("get_accounts");
     activeAccountId = accounts[0]?.id ?? "";
@@ -6454,12 +6695,39 @@ async function initComposeWindow(): Promise<void> {
     accounts = [];
   }
   await loadSettings();
+  syncOpaqueClass();
   initComposeFormatting();
   initComposeDrop();
   initAddressSuggest();
   initToastAction();
+  const discardBar = document.getElementById("compose-discard-confirm");
+  const requestCancelClose = (): void => {
+    if (composeSnapshot() === composeInitialSnapshot) {
+      closeCompose(false);
+      return;
+    }
+    discardBar?.classList.remove("hidden");
+  };
+  document.getElementById("compose-discard-save")?.addEventListener("click", () => {
+    discardBar?.classList.add("hidden");
+    void saveDraftNow(false).finally(() => closeCompose(false));
+  });
+  document.getElementById("compose-discard-drop")?.addEventListener("click", () => {
+    discardBar?.classList.add("hidden");
+    closeCompose(false);
+  });
+  document.getElementById("compose-discard-stay")?.addEventListener("click", () => {
+    discardBar?.classList.add("hidden");
+  });
+  document.getElementById("compose-from")?.addEventListener("change", (e) => {
+    const sel = e.target as HTMLSelectElement;
+    activeAccountId = sel.value;
+    const prevSig = composeSignature?.value || null;
+    fillSignatureSelect(prevSig || (defaultSignature() ? "account" : null));
+    applySignature(composeSignature?.value || null);
+  });
   composeSend?.addEventListener("click", () => void sendCompose());
-  composeCancel?.addEventListener("click", () => closeCompose(true));
+  composeCancel?.addEventListener("click", requestCancelClose);
   document.getElementById("compose-x")?.addEventListener("click", () => closeCompose(true));
   composeDraftBtn?.addEventListener("click", () => void saveDraftNow(false));
   composeSignature?.addEventListener("change", () => {
@@ -6474,7 +6742,22 @@ async function initComposeWindow(): Promise<void> {
       void sendCompose();
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && keyIs(e, "s")) {
+      e.preventDefault();
+      void saveDraftNow(false);
+      return;
+    }
     if (e.key === "Escape") {
+      const linkBar = document.getElementById("compose-link-bar");
+      if (linkBar && !linkBar.classList.contains("hidden")) {
+        linkBar.classList.add("hidden");
+        composeBody?.focus();
+        return;
+      }
+      if (discardBar && !discardBar.classList.contains("hidden")) {
+        discardBar.classList.add("hidden");
+        return;
+      }
       const aiConfirm = document.getElementById("compose-ai-confirm");
       if (aiConfirm && !aiConfirm.classList.contains("hidden")) {
         pendingAiReply = "";
@@ -6486,7 +6769,7 @@ async function initComposeWindow(): Promise<void> {
         suggest.classList.add("hidden");
         return;
       }
-      closeCompose(true);
+      requestCancelClose();
     }
   });
   const key = new URLSearchParams(location.search).get("key") ?? "";
@@ -6529,11 +6812,16 @@ function createReaderWindowDeps(): ReaderWindowDeps {
       currentMessage = m;
     },
     getCurrentBodyHtml: () => currentBody?.html ?? null,
+    getCurrentAttachmentsCount: () => currentBody?.attachments?.length ?? 0,
     clearRecipientsCache: () => {
       recipientsCache.clear();
     },
     initWindowDrag,
     addResizeHandles,
+    syncWindowMaxIcon,
+    syncOpaqueClass,
+    loadSettings,
+    applyThemeFromStorage: () => applyTheme(currentTheme(), false),
     initToastAction,
     openReadingFocusFallback: () => openReadingFocus(),
     showToast,
@@ -6541,6 +6829,7 @@ function createReaderWindowDeps(): ReaderWindowDeps {
     fullDate,
     folderDisplay,
     splitFolderKey,
+    isSpamFolder,
     extractAddress,
     prefixedSubject,
     quotedOriginal,
@@ -6548,6 +6837,59 @@ function createReaderWindowDeps(): ReaderWindowDeps {
     ensureRecipients,
     loadBody,
     wrapHtml,
+    hideTranslation,
+    translateCurrent,
+    requestAnalysis,
+    clearAnalysisCard: () => renderAnalysisCard(null),
+    loadCachedAnalysis: async (folder, uid) => {
+      try {
+        const entries = await invoke<AnalysisEntry[]>("get_analyses", { folder });
+        const hit = entries.find((x) => x.uid === uid);
+        if (hit && currentMessage?.uid === uid) {
+          analyses.set(uid, hit.analysis);
+          renderAnalysisCard(hit.analysis);
+        }
+      } catch {
+        /* кэш разбора недоступен */
+      }
+    },
+    addCurrentSenderToBook: async () => {
+      if (!currentMessage) return;
+      if (!document.body.classList.contains("reader-window")) {
+        await addCurrentSenderToBook();
+        return;
+      }
+      const email = extractAddress(currentMessage.from);
+      if (!email.includes("@")) {
+        showToast("У отправителя нет адреса");
+        return;
+      }
+      const rawName = currentMessage.from.replace(/<[^>]*>/g, "").trim();
+      const name = rawName === email ? "" : rawName;
+      try {
+        const existing = await invoke<Contact[]>("get_contacts").catch(() => [] as Contact[]);
+        if (existing.some((c) => c.email.toLowerCase() === email.toLowerCase())) {
+          showToast(`Контакт уже в адресной книге: ${name || email}`);
+          return;
+        }
+        await invoke("save_contact", {
+          contact: {
+            id: 0,
+            name,
+            email,
+            organization: "",
+            position: "",
+            phone: "",
+            notes: "Из письма",
+            groups: "",
+          },
+        });
+        showToast(`Контакт добавлен: ${name || email}`);
+      } catch (err) {
+        showToast(`Не удалось сохранить контакт: ${String(err)}`);
+      }
+    },
+    formatFilesCount,
   };
 }
 
@@ -6867,6 +7209,8 @@ async function openDraftIfAny(m: MessageHeader): Promise<void> {
     openCompose({
       title: "Черновик",
       to: d.to_addr,
+      cc: d.cc_addr ?? "",
+      bcc: d.bcc_addr ?? "",
       subject: d.subject,
       body: d.body,
       draft: d,
@@ -8862,6 +9206,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("cal-close")?.addEventListener("click", () => void closeCalendar());
   let windowClosing = false;
   initWindowDrag(appWindow);
+  syncWindowMaxIcon(appWindow);
   // TASK-103: главное окно растягивается нашими ручками, а не системной полосой
   // в невидимой зоне тени.
   document.body.classList.add("main-window");
@@ -8976,9 +9321,14 @@ window.addEventListener("DOMContentLoaded", () => {
   void listen<ReaderActionPayload>("reader-action", (e) => {
     const p = e.payload;
     if (p.account) activeAccountId = p.account;
-    const title =
-      p.kind === "forward" ? "Пересылка" : p.kind === "reply-all" ? "Ответ всем" : "Ответ";
-    const origSubject = p.origSubject ?? p.subject.replace(/^(Re|Fwd):s*/i, "");
+    const title = p.aiDraft
+      ? "Черновик ответа — проверьте и отправьте"
+      : p.kind === "forward"
+        ? "Пересылка"
+        : p.kind === "reply-all"
+          ? "Ответ всем"
+          : "Ответ";
+    const origSubject = p.origSubject ?? p.subject.replace(/^(Re|Fwd):\s*/i, "");
     const origFrom = p.origFrom ?? (p.kind === "reply" ? p.to : "");
     openCompose({
       title,
@@ -8990,7 +9340,6 @@ window.addEventListener("DOMContentLoaded", () => {
           ? { folder: p.folder, uid: p.uid, subject: origSubject, from: origFrom }
           : undefined,
     });
-    void getCurrentWindow().setFocus();
   });
   replyBtn?.addEventListener("click", () => {
     if (!currentMessage) return;
@@ -9105,7 +9454,7 @@ window.addEventListener("DOMContentLoaded", () => {
   updateSearchClear();
   imagesBtn?.addEventListener("click", () => {
     if (currentBody?.html && bodyFrame) {
-      bodyFrame.srcdoc = wrapHtml(currentBody.html, true);
+      bodyFrame.srcdoc = wrapHtml(currentBody.html, true, shouldUseDarkPaper(currentBody.html, document.documentElement.dataset.theme !== "light"));
       imagesBtn.classList.add("hidden");
     }
   });

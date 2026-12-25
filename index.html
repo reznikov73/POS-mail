@@ -61,9 +61,9 @@
           </div>
         </div>
         <span class="tb-sep"></span>
-        <button id="win-min" class="icon-only" type="button" title="Свернуть">─</button>
-        <button id="win-max" class="icon-only" type="button" title="Развернуть">▢</button>
-        <button id="win-close" class="icon-only" type="button" title="Закрыть">✕</button>
+        <button id="win-min" class="icon-only" type="button" title="Свернуть" aria-label="Свернуть"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2 6h8"/></svg></button>
+        <button id="win-max" class="icon-only" type="button" title="Развернуть" aria-label="Развернуть"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="0.8"/></svg></button>
+        <button id="win-close" class="icon-only" type="button" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5"/></svg></button>
       </div>
     </header>
     <div id="app">
@@ -289,6 +289,10 @@
         <button class="dlg-x" id="compose-x" type="button" title="Закрыть окно письма">✕</button>
         <div class="compose-head">
           <h2 id="compose-title">Новое письмо</h2>
+          <div id="compose-from-wrap" class="cf-from-inline hidden">
+            <span class="cf-label">От</span>
+            <select id="compose-from" title="Ящик отправителя"></select>
+          </div>
           <span id="compose-saved" class="compose-saved"></span>
           <div class="cf-sig-inline">
             <span class="cf-label">Подпись</span>
@@ -329,6 +333,12 @@
           <button type="button" id="compose-link" title="Вставить ссылку"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5L7 5.5"/><path d="M9.5 6.5A2.5 2.5 0 0 0 6 6.5l-2 2a2.5 2.5 0 0 0 3.5 3.5L9 10.5"/></svg></button>
           <span class="cf-tb-hint">Ctrl+Enter — отправить</span>
         </div>
+        <div id="compose-link-bar" class="compose-inline-bar hidden">
+          <span class="cf-label">Ссылка</span>
+          <input id="compose-link-url" type="url" placeholder="https://example.com" autocomplete="off" />
+          <button id="compose-link-apply" type="button" class="primary">Вставить</button>
+          <button id="compose-link-cancel" type="button" class="ghost">Отмена</button>
+        </div>
         <div id="compose-body" class="cf-body" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Текст письма"></div>
         <div id="compose-attach-list" class="attach-list hidden"></div>
         <div id="compose-ai-confirm" class="compose-ai-confirm hidden">
@@ -336,6 +346,12 @@
           <button id="compose-ai-replace" type="button">Заменить текст</button>
           <button id="compose-ai-append" type="button">Добавить в конец</button>
           <button id="compose-ai-cancel" type="button">Отмена</button>
+        </div>
+        <div id="compose-discard-confirm" class="compose-inline-bar compose-discard-bar hidden">
+          <span>Сохранить письмо в черновики перед закрытием?</span>
+          <button id="compose-discard-save" type="button" class="primary">Сохранить черновик</button>
+          <button id="compose-discard-drop" type="button" class="danger">Не сохранять</button>
+          <button id="compose-discard-stay" type="button" class="ghost">Остаться</button>
         </div>
         <div class="compose-actions">
           <div class="compose-act-left">

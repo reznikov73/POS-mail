@@ -18,6 +18,10 @@ pub struct DraftRecord {
     pub folder: String,
     pub uid: Option<u32>,
     pub to_addr: String,
+    #[serde(default)]
+    pub cc_addr: String,
+    #[serde(default)]
+    pub bcc_addr: String,
     pub subject: String,
     pub body: String,
     pub attachments: Option<String>,
@@ -242,6 +246,8 @@ impl Store {
                     folder TEXT NOT NULL DEFAULT '',
                     uid INTEGER,
                     to_addr TEXT NOT NULL DEFAULT '',
+                    cc_addr TEXT NOT NULL DEFAULT '',
+                    bcc_addr TEXT NOT NULL DEFAULT '',
                     subject TEXT NOT NULL DEFAULT '',
                     body TEXT NOT NULL DEFAULT '',
                     attachments TEXT,
@@ -462,6 +468,35 @@ impl Store {
                 "CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(folder, thread_key);",
             )
             .map_err(|e| MailError::Store(e.to_string()))?;
+
+        // TASK-112: поля копии и скрытой копии для черновиков.
+        for (col, ddl) in [
+            (
+                "cc_addr",
+                "ALTER TABLE drafts ADD COLUMN cc_addr TEXT NOT NULL DEFAULT ''",
+            ),
+            (
+                "bcc_addr",
+                "ALTER TABLE drafts ADD COLUMN bcc_addr TEXT NOT NULL DEFAULT ''",
+            ),
+        ] {
+            let has: bool = self
+                .conn
+                .query_row(
+                    &format!(
+                        "SELECT COUNT(*) FROM pragma_table_info('drafts') WHERE name = '{col}'"
+                    ),
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )
+                .map(|n| n > 0)
+                .map_err(|e| MailError::Store(e.to_string()))?;
+            if !has {
+                self.conn
+                    .execute_batch(ddl)
+                    .map_err(|e| MailError::Store(e.to_string()))?;
+            }
+        }
 
         // TASK-089: очередь исходящих — письма, которые не ушли без сети.
         self.conn
@@ -1149,14 +1184,16 @@ impl Store {
         self.conn
             .execute(
                 "INSERT OR REPLACE INTO drafts
-                 (account, id, folder, uid, to_addr, subject, body, attachments, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 (account, id, folder, uid, to_addr, cc_addr, bcc_addr, subject, body, attachments, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     d.account,
                     d.id,
                     d.folder,
                     d.uid,
                     d.to_addr,
+                    d.cc_addr,
+                    d.bcc_addr,
                     d.subject,
                     d.body,
                     d.attachments,
@@ -1172,7 +1209,7 @@ impl Store {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT account, id, folder, uid, to_addr, subject, body, attachments, updated_at
+                "SELECT account, id, folder, uid, to_addr, cc_addr, bcc_addr, subject, body, attachments, updated_at
                  FROM drafts WHERE account = ?1 ORDER BY updated_at DESC",
             )
             .map_err(|e| MailError::Store(e.to_string()))?;
@@ -1184,10 +1221,12 @@ impl Store {
                     folder: r.get(2)?,
                     uid: r.get(3)?,
                     to_addr: r.get(4)?,
-                    subject: r.get(5)?,
-                    body: r.get(6)?,
-                    attachments: r.get(7)?,
-                    updated_at: r.get(8)?,
+                    cc_addr: r.get(5)?,
+                    bcc_addr: r.get(6)?,
+                    subject: r.get(7)?,
+                    body: r.get(8)?,
+                    attachments: r.get(9)?,
+                    updated_at: r.get(10)?,
                 })
             })
             .map_err(|e| MailError::Store(e.to_string()))?;
