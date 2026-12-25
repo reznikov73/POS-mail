@@ -6469,8 +6469,17 @@ body {
 }
 body.settings-window #workspace,
 body.compose-window #workspace,
-body.contacts-window #workspace,
+body.contacts-window #workspace {
+  display: none !important;
+}
 body.reader-window #workspace {
+  display: flex !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+body.reader-window #workspace > #app-rail,
+body.reader-window #workspace > #calendar-view {
   display: none !important;
 }
 body.main-window #workspace > #app-rail {
@@ -7386,4 +7395,54 @@ html[data-theme="light"] #ai-summary-text {
 }
 .ai-actions {
   border-top: 1px solid var(--stroke) !important;
+}
+
+
+/* =========================================================================
+   TASK-117: Distinct hover vs selected rows, quick density toggle,
+   hide "+ Добавить ящик" on main sidebar
+   ========================================================================= */
+
+/* Hide "+ Добавить ящик" from main sidebar (still available in Settings) */
+#folder-tree .folders-foot {
+  display: none !important;
+}
+
+/* Quick density toggle button active state */
+#density-toggle.active {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+
+/* Clear unmistakable separation between mouse :hover and active .selected row */
+#messages li.m-row:hover,
+html[data-theme="light"] #messages li.m-row:hover {
+  background: rgba(15, 23, 42, 0.035) !important;
+}
+html[data-theme="dark"] #messages li.m-row:hover {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+#messages li.m-row.active,
+#messages li.m-row.selected,
+#messages li.m-row.multi,
+#messages li.m-row.active:hover,
+#messages li.m-row.selected:hover,
+#messages li.m-row.multi:hover,
+html[data-theme="light"] #messages li.m-row.active,
+html[data-theme="light"] #messages li.m-row.selected,
+html[data-theme="light"] #messages li.m-row.multi,
+html[data-theme="light"] #messages li.m-row.active:hover,
+html[data-theme="light"] #messages li.m-row.selected:hover,
+html[data-theme="light"] #messages li.m-row.multi:hover {
+  background: #e1ecfc !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+html[data-theme="dark"] #messages li.m-row.active,
+html[data-theme="dark"] #messages li.m-row.selected,
+html[data-theme="dark"] #messages li.m-row.multi,
+html[data-theme="dark"] #messages li.m-row.active:hover,
+html[data-theme="dark"] #messages li.m-row.selected:hover,
+html[data-theme="dark"] #messages li.m-row.multi:hover {
+  background: #1e3252 !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
 }

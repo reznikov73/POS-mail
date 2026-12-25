@@ -1971,19 +1971,31 @@ async function openCalendar(): Promise<void> {
 
 async function requestAnalysis(m: MessageHeader): Promise<void> {
   if (!aiSummary || !aiSummaryText) return;
+  const reqUid = m.uid;
+  const reqFolder = currentFolder;
   aiSummary.classList.remove("hidden");
-  if (!analyses.has(m.uid)) aiSummaryText.textContent = "Сорока думает…";
+  if (!analyses.has(m.uid)) {
+    aiSummaryText.textContent = "Сорока думает…";
+    if (aiBadges) aiBadges.innerHTML = "";
+    if (aiDates) { aiDates.innerHTML = ""; aiDates.classList.add("hidden"); }
+    if (aiTasks) { aiTasks.innerHTML = ""; aiTasks.classList.add("hidden"); }
+  }
   try {
     const a = await invoke<AiAnalysisData>("analyze_message", {
-      folder: currentFolder,
-      uid: m.uid,
+      folder: reqFolder,
+      uid: reqUid,
       subject: m.subject,
       from: m.from,
     });
-    analyses.set(m.uid, a);
-    if (currentMessage && currentMessage.uid === m.uid) renderAnalysisCard(a);
+    if (currentFolder !== reqFolder) return;
+    analyses.set(reqUid, a);
+    if (currentMessage && currentMessage.uid === reqUid) renderAnalysisCard(a);
     refreshMessageRow(m); // TASK-078: разбор пришёл — обновляем только эту строку
   } catch (err) {
+    if (!currentMessage || currentMessage.uid !== reqUid || currentFolder !== reqFolder) return;
+    if (aiBadges) aiBadges.innerHTML = "";
+    if (aiDates) { aiDates.innerHTML = ""; aiDates.classList.add("hidden"); }
+    if (aiTasks) { aiTasks.innerHTML = ""; aiTasks.classList.add("hidden"); }
     aiSummaryText.textContent = `Не получилось: ${String(err)}`;
   }
 }
@@ -7561,9 +7573,20 @@ function syncOpaqueClass(): void {
 }
 
 /** Плотный список: одна строка на письмо (TASK-036). */
+function syncDensityBtn(dense: boolean): void {
+  const btn = document.getElementById("density-toggle");
+  if (!btn) return;
+  btn.classList.toggle("active", dense);
+  btn.setAttribute("aria-pressed", String(dense));
+  const label = dense ? "Обычный список" : "Плотный список";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+}
+
 function syncDenseClass(): void {
   const dense = settingsData?.appearance?.dense_list ?? false;
   document.body.classList.toggle("dense-list", dense);
+  syncDensityBtn(dense);
 }
 
 async function applyDensity(value: boolean): Promise<void> {
@@ -7572,6 +7595,7 @@ async function applyDensity(value: boolean): Promise<void> {
     await persistSettings();
   }
   document.body.classList.toggle("dense-list", value);
+  syncDensityBtn(value);
   renderMessages();
 }
 
@@ -9609,6 +9633,11 @@ window.addEventListener("DOMContentLoaded", () => {
   initComposeDrop();
   initLayout();
   wireAppRail();
+  document.getElementById("density-toggle")?.addEventListener("click", () => {
+    const next = !document.body.classList.contains("dense-list");
+    void applyDensity(next);
+  });
+  syncDensityBtn(document.body.classList.contains("dense-list"));
   void loadAppInfo();
   void checkBackend();
   void initMail();
