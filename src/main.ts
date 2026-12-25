@@ -1500,7 +1500,7 @@ function finalizeEvent(one: OneDate, label: string, title: string): ParsedEvent 
 function prettyDateLabel(one: OneDate, raw: string): string {
   const d = one.start;
   const yy = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : "";
-  let label = `📅 ${d.getDate()} ${RU_MONTHS[d.getMonth()]}${yy}`;
+  let label = `${d.getDate()} ${RU_MONTHS[d.getMonth()]}${yy}`;
   if (one.end && one.end.getTime() !== one.start.getTime()) {
     label += ` – ${one.end.getDate()} ${RU_MONTHS[one.end.getMonth()]}`;
   }
@@ -5375,11 +5375,13 @@ function messageRow(
   subj.className = "subject";
   fillHighlighted(subj, m.subject, searchQuery);
   l1.append(subj);
-  if (ai?.importance === "высокая") {
-    const star = document.createElement("span");
-    star.className = "star";
-    star.textContent = "★";
-    l1.append(star);
+  // TASK-115: не дублируем звезду рядом с .flag-btn; в режиме дат показываем компактный «!».
+  if (ai?.importance === "высокая" && sortState.group !== "category") {
+    const imp = document.createElement("span");
+    imp.className = "ai-imp-mark";
+    imp.textContent = "!";
+    imp.title = "ИИ: высокая важность";
+    l1.append(imp);
   }
   const info = opts?.thread;
   if (info && info.count > 1) {
@@ -5432,7 +5434,14 @@ function messageRow(
   fromEl.className = "meta";
   const fromText = document.createElement("span");
   fromText.className = "from";
-  fillHighlighted(fromText, m.from, searchQuery);
+  fromText.title = m.from;
+  if (searchQuery.trim()) {
+    fillHighlighted(fromText, m.from, searchQuery);
+  } else {
+    const parsedFrom = m.from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+    const displayFrom = (parsedFrom?.[1] || "").trim() || (parsedFrom?.[2] || m.from).trim();
+    fromText.textContent = displayFrom;
+  }
   fromEl.append(fromText);
 
   li.append(l1, fromEl);
