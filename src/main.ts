@@ -5383,6 +5383,8 @@ function messageRow(
     const bs = document.createElement("span");
     paintBadge(bs, badge);
     l1.append(bs);
+    l1.classList.add("has-cat");
+    l1.style.setProperty("--cat-dot", categoryColor(badge.color));
   }
   const subj = document.createElement("span");
   subj.className = "subject";
@@ -5448,14 +5450,25 @@ function messageRow(
   const fromText = document.createElement("span");
   fromText.className = "from";
   fromText.title = m.from;
+  let fromAddr: HTMLSpanElement | null = null;
   if (searchQuery.trim()) {
+    fromText.classList.add("full-raw");
     fillHighlighted(fromText, m.from, searchQuery);
   } else {
     const parsedFrom = m.from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
-    const displayFrom = (parsedFrom?.[1] || "").trim() || (parsedFrom?.[2] || m.from).trim();
+    const rawName = (parsedFrom?.[1] || "").trim().replace(/^["']|["']$/g, "");
+    const rawAddr = (parsedFrom?.[2] || "").trim();
+    const displayFrom = rawName || rawAddr || m.from.trim();
     fromText.textContent = displayFrom;
+    if (rawAddr && rawAddr.toLowerCase() !== displayFrom.toLowerCase()) {
+      fromAddr = document.createElement("span");
+      fromAddr.className = "from-addr";
+      fromAddr.textContent = `<${rawAddr}>`;
+      fromAddr.title = rawAddr;
+    }
   }
   fromEl.append(fromText);
+  if (fromAddr) fromEl.append(fromAddr);
 
   li.append(l1, fromEl);
   li.prepend(flag);

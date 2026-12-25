@@ -7446,3 +7446,279 @@ html[data-theme="dark"] #messages li.m-row.multi:hover {
   background: #1e3252 !important;
   box-shadow: inset 3px 0 0 var(--accent) !important;
 }
+
+/* =========================================================================
+   TASK-118: Dense List E3 (2 compact lines, 42px) with visible <email>
+   Row 1: [dot?] Sender <email>                         [clip?] Date
+   Row 2: [cat-dot?] Subject (full width)         Category label  [star]
+   ========================================================================= */
+
+/* Hide return email inline span outside dense mode to preserve normal cards */
+body:not(.dense-list) #messages li.m-row .from-addr {
+  display: none !important;
+}
+
+body.dense-list #messages li.m-row[hidden] {
+  display: none !important;
+}
+
+body.dense-list #messages li.m-row,
+html[data-theme="light"] body.dense-list #messages li.m-row,
+html[data-theme="dark"] body.dense-list #messages li.m-row {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: stretch !important;
+  gap: 2px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 12px 0 14px !important;
+  box-sizing: border-box !important;
+}
+
+/* Allow expanded inline reply box to grow naturally */
+body.dense-list #messages li.m-row:has(.inline-reply) {
+  height: auto !important;
+  padding-top: 6px !important;
+  padding-bottom: 8px !important;
+}
+
+/* Row 1: sender name + <email> */
+body.dense-list #messages li.m-row .meta,
+html[data-theme="light"] body.dense-list #messages li.m-row .meta,
+html[data-theme="dark"] body.dense-list #messages li.m-row .meta {
+  order: -1 !important;
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 76px 0 0 !important;
+  line-height: 17px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+body.dense-list #messages li.m-row:has(.clip) .meta,
+html[data-theme="light"] body.dense-list #messages li.m-row:has(.clip) .meta,
+html[data-theme="dark"] body.dense-list #messages li.m-row:has(.clip) .meta {
+  padding-right: 94px !important;
+}
+
+/* Unread 6px accent dot inline before sender on Row 1 */
+body.dense-list #messages li.m-row.unread .meta::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 6px;
+  align-self: center;
+}
+
+body.dense-list #messages li.m-row .from,
+html[data-theme="light"] body.dense-list #messages li.m-row .from,
+html[data-theme="dark"] body.dense-list #messages li.m-row .from {
+  font-size: 12.3px !important;
+  font-weight: 500 !important;
+  color: var(--text) !important;
+  flex: 0 1 auto !important;
+  max-width: 185px !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+body.dense-list #messages li.m-row .from:only-child,
+body.dense-list #messages li.m-row .from.full-raw {
+  flex: 1 1 auto !important;
+  max-width: none !important;
+}
+
+body.dense-list #messages li.m-row.unread .from,
+html[data-theme="light"] body.dense-list #messages li.m-row.unread .from,
+html[data-theme="dark"] body.dense-list #messages li.m-row.unread .from {
+  font-weight: 700 !important;
+  color: var(--text-strong) !important;
+}
+
+body.dense-list #messages li.m-row .from-addr {
+  display: inline-block !important;
+  font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace !important;
+  font-size: 10.8px !important;
+  font-weight: 400 !important;
+  color: var(--text3) !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* Row 2: [cat-dot] Subject ... Category [star] */
+body.dense-list #messages li.m-row .l1,
+html[data-theme="light"] body.dense-list #messages li.m-row .l1,
+html[data-theme="dark"] body.dense-list #messages li.m-row .l1 {
+  order: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 26px 0 0 !important;
+  line-height: 17px !important;
+  box-sizing: border-box !important;
+}
+
+body.dense-list #messages li.m-row .l1.has-cat::before {
+  content: "";
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 2px;
+  background: var(--cat-dot, var(--text3));
+  flex: 0 0 5.5px;
+  order: 0;
+}
+
+body.dense-list #messages li.m-row .subject,
+html[data-theme="light"] body.dense-list #messages li.m-row .subject,
+html[data-theme="dark"] body.dense-list #messages li.m-row .subject {
+  order: 1 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--text2) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+body.dense-list #messages li.m-row.unread .subject,
+html[data-theme="light"] body.dense-list #messages li.m-row.unread .subject,
+html[data-theme="dark"] body.dense-list #messages li.m-row.unread .subject {
+  font-weight: 600 !important;
+  color: var(--text-strong) !important;
+}
+
+body.dense-list #messages li.m-row .ai-imp-mark {
+  order: 2 !important;
+  flex: 0 0 auto !important;
+}
+
+body.dense-list #messages li.m-row .thread-badge {
+  order: 3 !important;
+  flex: 0 0 auto !important;
+}
+
+/* Move category label to right side of Row 2 without duplicate square */
+body.dense-list #messages li.m-row .cat,
+html[data-theme="light"] body.dense-list #messages li.m-row .cat,
+html[data-theme="dark"] body.dense-list #messages li.m-row .cat {
+  order: 4 !important;
+  flex: 0 0 auto !important;
+  padding: 0 !important;
+  margin: 0 0 0 4px !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--cat-dot, var(--text3)) !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  line-height: 15px !important;
+  letter-spacing: 0 !important;
+  max-width: 112px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+body.dense-list #messages li.m-row .cat::before {
+  display: none !important;
+}
+
+/* Hide summary snippet line in dense E3 mode */
+body.dense-list #messages li.m-row .m-ai,
+html[data-theme="light"] body.dense-list #messages li.m-row .m-ai,
+html[data-theme="dark"] body.dense-list #messages li.m-row .m-ai {
+  display: none !important;
+}
+
+/* Right edge Row 1: attachment clip + date */
+body.dense-list #messages li.m-row .m-time,
+html[data-theme="light"] body.dense-list #messages li.m-row .m-time,
+html[data-theme="dark"] body.dense-list #messages li.m-row .m-time {
+  position: absolute !important;
+  right: 12px !important;
+  top: 4px !important;
+  margin: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  line-height: 16px !important;
+  color: var(--text3) !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+}
+
+body.dense-list #messages li.m-row.unread .m-time,
+html[data-theme="light"] body.dense-list #messages li.m-row.unread .m-time,
+html[data-theme="dark"] body.dense-list #messages li.m-row.unread .m-time {
+  font-weight: 600 !important;
+  color: var(--accent) !important;
+}
+
+body.dense-list #messages li.m-row .m-time .dot {
+  display: none !important;
+}
+
+body.dense-list #messages li.m-row .m-time .clip svg {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+/* Right edge Row 2: star button aligned cleanly with subject line */
+body.dense-list #messages li.m-row .flag-btn,
+html[data-theme="light"] body.dense-list #messages li.m-row .flag-btn,
+html[data-theme="dark"] body.dense-list #messages li.m-row .flag-btn {
+  position: absolute !important;
+  right: 10px !important;
+  left: auto !important;
+  top: 22px !important;
+  transform: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0.36;
+}
+
+body.dense-list #messages li.m-row .flag-btn svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+body.dense-list #messages li.m-row.unread,
+html[data-theme="light"] body.dense-list #messages li.m-row.unread,
+html[data-theme="dark"] body.dense-list #messages li.m-row.unread {
+  box-shadow: inset 2px 0 0 var(--accent) !important;
+}
+
+body.dense-list #messages li.m-row.active,
+body.dense-list #messages li.m-row.selected,
+body.dense-list #messages li.m-row.multi,
+html[data-theme="light"] body.dense-list #messages li.m-row.active,
+html[data-theme="light"] body.dense-list #messages li.m-row.selected,
+html[data-theme="light"] body.dense-list #messages li.m-row.multi,
+html[data-theme="dark"] body.dense-list #messages li.m-row.active,
+html[data-theme="dark"] body.dense-list #messages li.m-row.selected,
+html[data-theme="dark"] body.dense-list #messages li.m-row.multi {
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
