@@ -6060,3 +6060,367 @@ html[data-theme="light"] #status-bar {
     overflow-x: visible;
   }
 }
+
+
+/* =========================================================================
+   TASK-114: Variant C (44px left rail + right-edge star) & screenshot fixes
+   ========================================================================= */
+
+/* Crisp transparent app icon (no leftover purple box or halo) */
+.appicon,
+html[data-theme="light"] .appicon {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.appicon img {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: block;
+}
+
+/* Slim 44px left navigation rail (shown only in the main window) */
+#app-rail {
+  display: none;
+}
+body.main-window #app-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 44px;
+  flex: 0 0 44px;
+  padding: 10px 0 10px;
+  background: var(--chrome);
+  border-right: 1px solid var(--stroke);
+  box-sizing: border-box;
+  z-index: 6;
+}
+#app-rail .rail-spacer {
+  flex: 1 1 auto;
+}
+#app-rail .rail-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+#app-rail .rail-btn svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+#app-rail .rail-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#app-rail .rail-btn.on {
+  background: var(--sel);
+  color: var(--accent);
+}
+#app-rail .rail-btn.on::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* Move theme/settings/calendar/contacts into rail in main window (avoid duplication) */
+body.main-window #titlebar .tb-btns > #theme-btn,
+body.main-window #titlebar .tb-btns > #settings-btn,
+body.main-window #titlebar .tb-btns > #calendar-btn,
+body.main-window #titlebar .tb-btns > #contacts-btn,
+body.main-window #titlebar .tb-btns > #theme-btn + .tb-sep {
+  display: none !important;
+}
+
+/* Hide mail search bar inside Contacts window */
+body.contacts-window #titlebar .tb-find,
+body.contacts-window #titlebar .tb-search {
+  display: none !important;
+}
+
+/* Hide leftover "/ 345" folder totals and account totals */
+.acct-folders li.folder .tot,
+html[data-theme="light"] .acct-folders li.folder .tot,
+.acct-head .acct-total,
+html[data-theme="light"] .acct-head .acct-total {
+  display: none !important;
+}
+.acct-folders li.folder .cnt,
+html[data-theme="light"] .acct-folders li.folder .cnt {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Variant C: right-edge star button with reserved padding (zero text overlap) */
+#messages li.m-row,
+html[data-theme="light"] #messages li.m-row {
+  position: relative;
+  padding: 9px 38px 9px 14px !important;
+}
+#messages li.m-row .flag-btn,
+html[data-theme="light"] #messages li.m-row .flag-btn {
+  position: absolute !important;
+  left: auto !important;
+  right: 10px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 22px;
+  height: 22px;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text3);
+  opacity: 0.24;
+  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+#messages li.m-row:hover .flag-btn,
+#messages li.m-row .flag-btn:focus-visible {
+  opacity: 0.85;
+}
+#messages li.m-row .flag-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+  opacity: 1;
+}
+#messages li.m-row .flag-btn.on,
+html[data-theme="light"] #messages li.m-row .flag-btn.on {
+  color: #f59e0b !important;
+  opacity: 1 !important;
+}
+#messages li.m-row .m-actions {
+  right: 36px;
+}
+
+/* Remove duplicate yellow category pill next to sender in reader */
+#d-from-chip {
+  display: none !important;
+}
+
+/* Flatten emoji date capsule inside AI summary to quiet accent text */
+.ai-date-chip,
+html[data-theme="light"] .ai-date-chip {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  color: var(--accent) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  text-decoration: none;
+}
+.ai-date-chip:hover {
+  background: transparent !important;
+  text-decoration: underline;
+}
+
+/* Calm "Показать картинки" button without heavy blue border */
+#images-btn,
+#reader-images-btn,
+html[data-theme="light"] #images-btn,
+html[data-theme="light"] #reader-images-btn {
+  border-color: var(--stroke) !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+  font-weight: 500 !important;
+}
+#images-btn:hover,
+#reader-images-btn:hover,
+html[data-theme="light"] #images-btn:hover,
+html[data-theme="light"] #reader-images-btn:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+  border-color: var(--stroke) !important;
+}
+
+/* Borderless email body frame & comfortable centered reading column */
+#body-frame,
+body.reader-window #body-frame,
+html[data-theme="light"] #body-frame {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+#message-details > *,
+body.reader-window #message-details > * {
+  max-width: 780px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-left: auto;
+  margin-right: auto;
+}
+#message-details > #body-frame,
+body.reader-window #message-details > #body-frame {
+  max-width: none;
+}
+
+/* Unclipped detached reader toolbar */
+body.reader-window #reader-actions {
+  gap: 4px 6px !important;
+  padding: 8px 14px !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+body.reader-window #reader-actions::-webkit-scrollbar {
+  display: none;
+}
+body.reader-window .reader-actions button {
+  height: 28px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+body.reader-window .reader-actions button.ra-more-btn {
+  width: 28px;
+  padding: 0;
+}
+body.reader-window #reader-move,
+body.reader-window #reader-move-select {
+  max-width: 122px;
+  min-width: 84px;
+  height: 28px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+@media (max-width: 1120px) {
+  body.reader-window #reader-actions .ra-right button span {
+    display: none;
+  }
+  body.reader-window #reader-actions .ra-right button {
+    padding: 0 7px;
+  }
+  body.reader-window #reader-move-select {
+    max-width: 108px;
+  }
+}
+
+/* Quiet tonal bulk selection bar (no floating box shadow card) */
+.bulk-bar,
+html[data-theme="light"] .bulk-bar,
+#message-list .bulk-bar {
+  background: var(--sel) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  padding: 4px 12px !important;
+}
+.bulk-bar button,
+html[data-theme="light"] .bulk-bar button {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--text2) !important;
+  font-weight: 500;
+  border-radius: 5px;
+  padding: 0 7px;
+}
+.bulk-bar button:hover,
+html[data-theme="light"] .bulk-bar button:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+
+/* Contacts: remove repeated "Сохранить" row buttons & prevent card clipping */
+.contacts-list .c-add {
+  display: none !important;
+}
+.contacts-card,
+.contacts-card .cc-scroll,
+.contacts-card .contacts-form,
+.contacts-card .cc-head,
+.contacts-card .cc-id,
+.contacts-card .cc-foot {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+.contacts-card {
+  overflow-x: hidden !important;
+}
+.contacts-card .cc-scroll {
+  overflow-x: hidden !important;
+  padding: 16px 18px !important;
+}
+.contacts-card .contacts-form input,
+.contacts-card .contacts-form textarea {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+.contacts-card .cc-foot {
+  flex-wrap: wrap !important;
+  padding: 10px 18px !important;
+  gap: 8px !important;
+  background: var(--rail) !important;
+}
+.contacts-card .cc-foot button {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+/* Calendar: fill available height (no bottom void) + balanced Sat/Sun tint */
+#calendar-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#calendar-view.hidden {
+  display: none !important;
+}
+.cal-body,
+.cal-main {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+.cal-grid {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  grid-auto-rows: minmax(0, 1fr) !important;
+  overflow: hidden !important;
+}
+.cal-grid .cal-cell {
+  min-height: 0 !important;
+  overflow: hidden;
+}
+.cal-grid .cal-cell:nth-child(7n+6),
+.cal-grid .cal-cell:nth-child(7n) {
+  background: var(--rail);
+}
+.cal-grid .cal-cell.sel:nth-child(7n+6),
+.cal-grid .cal-cell.sel:nth-child(7n) {
+  background: var(--sel);
+}
+.cal-side {
+  box-shadow: none !important;
+}

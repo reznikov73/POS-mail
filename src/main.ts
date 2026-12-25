@@ -2493,7 +2493,7 @@ async function autoCheckAccount(id: string): Promise<void> {
     const res = await invoke<SyncPayload>("sync_inbox", { accountId: id });
     if (id === activeAccountId) {
       await refreshMail();
-      if (statusMail) statusMail.textContent = `${res.total} ${pluralPisma(res.total)} в папке`;
+      if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
     }
     await refreshUnread();
   } catch (err) {
@@ -2630,7 +2630,7 @@ async function activateAccount(id: string): Promise<void> {
   if (statusMail) statusMail.textContent = "почта: переключаю ящик…";
   try {
     const res = await invoke<SyncPayload>("sync_inbox", { accountId: id });
-    if (statusMail) statusMail.textContent = `${res.total} ${pluralPisma(res.total)} в папке`;
+    if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
     await refreshMail();
     void refreshUnreadFromServer();
   } catch (err) {
@@ -4181,7 +4181,7 @@ function renderFolders(folders: FolderInfo[]): void {
         fli.className = "folder";
         fli.classList.toggle("selected", selected);
         fli.classList.toggle("unread", unreadIn > 0);
-        fli.title = item.rel;
+        fli.title = totalIn > 0 ? `${item.rel} · ${pluralPisma(totalIn)}` : item.rel;
         fli.dataset.folder = item.full;
         fli.style.paddingLeft = `${10 + depth * 14}px`;
         if (kids.length > 0) {
@@ -4215,14 +4215,13 @@ function renderFolders(folders: FolderInfo[]): void {
         cnt.className = "cnt";
         const tot = document.createElement("span");
         tot.className = "tot";
-        // TASK-055: «0 / 0» у пустых папок — визуальный шум.
-        if (unreadIn > 0 || totalIn > 0) {
+        // TASK-114: показываем только счётчик непрочитанных без дубля «/ 345».
+        if (unreadIn > 0) {
           cnt.textContent = String(unreadIn);
-          tot.textContent = `/ ${totalIn}`;
         } else {
           cnt.style.display = "none";
-          tot.style.display = "none";
         }
+        tot.style.display = "none";
         fli.append(cnt, tot);
         fli.addEventListener("click", () => void selectFolder(item.full));
         ul.appendChild(fli);
@@ -6011,11 +6010,41 @@ function renderMessages(): void {
   }
 
   const groups = new Map<string, ThreadUnit[]>();
+  const groupCanon = new Map<string, string>();
   for (const u of units) {
-    const key =
+    const rawKey =
       sortState.group === "date"
         ? dateGroupLabel(messageTime(u.latest))
         : categoryGroupLabel(u.latest);
+    const normKey =
+      sortState.group === "date" ? rawKey : rawKey.trim().toLocaleLowerCase("ru");
+    let key = groupCanon.get(normKey);
+    if (!key) {
+      if (sortState.group === "date" || rawKey === "Важное" || rawKey === "Без разбора") {
+        key = rawKey;
+      } else {
+        const trimmed = rawKey.trim();
+        key = trimmed ? trimmed[0].toLocaleUpperCase("ru") + trimmed.slice(1) : "Без разбора";
+      }
+      groupCanon.set(normKey, key);
+    } else if (
+      sortState.group !== "date" &&
+      key !== "Важное" &&
+      key !== "Без разбора" &&
+      /[A-ZА-ЯЁ].*[A-ZА-ЯЁ]/.test(rawKey) &&
+      !/[A-ZА-ЯЁ].*[A-ZА-ЯЁ]/.test(key)
+    ) {
+      // Предпочитаем вариант с сохранённым регистром аббревиатур (например, «Партнёр 1С»).
+      const trimmed = rawKey.trim();
+      const better = trimmed[0].toLocaleUpperCase("ru") + trimmed.slice(1);
+      const prevBucket = groups.get(key);
+      if (prevBucket) {
+        groups.delete(key);
+        groups.set(better, prevBucket);
+      }
+      groupCanon.set(normKey, better);
+      key = better;
+    }
     const bucket = groups.get(key);
     if (bucket) bucket.push(u);
     else groups.set(key, [u]);
@@ -6941,7 +6970,7 @@ async function checkMail(): Promise<void> {
       if (statusMail) statusMail.textContent = `почта: офлайн, писем ${res.total}`;
       showToast(`Сорока вернулась ни с чем (${res.error ?? "нет сети"}) — показываю кэш`);
     } else {
-      if (statusMail) statusMail.textContent = `${res.total} ${pluralPisma(res.total)} в папке`;
+      if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
       showToast(`Сорока на хвосте принесла — ${res.fetched} писем`);
     }
     currentFolder = folderKeyOf(activeAccountId, "INBOX");
@@ -7009,6 +7038,7 @@ function applyTheme(theme: ThemeName, persist = true): void {
     btn.title = next === "light" ? "Светлая тема" : "Тёмная тема";
     btn.setAttribute("aria-label", btn.title);
   }
+  syncRailThemeBtn(theme);
   // Mica/Acrylic и системный заголовок окна — в тон теме
   void invoke("set_window_theme", { dark: theme === "dark" }).catch(() => undefined);
   const lightBtn = document.getElementById("sn-theme-light");
@@ -8145,13 +8175,31 @@ function contactsOverlay(): HTMLElement | null {
   return document.getElementById("contacts-overlay");
 }
 
-/** Инициалы для кружка: «Анна Смирнова» → «АС», иначе первые две буквы адреса. */
+/** Инициалы для кружка: убираем кавычки и оргформы («ООО «Такском»» → «ТА»). */
 function initials(name: string, email: string): string {
-  const src = (name || email || "").trim();
-  const parts = src.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  const base = src.includes("@") ? src.split("@")[0] : src;
-  return base.slice(0, 2).toUpperCase() || "?";
+  const legal = new Set([
+    "ооо", "зао", "оао", "ао", "пао", "ип", "гк", "нко", "тд",
+    "фгуп", "муп", "гуп", "фирма", "компания", "группа",
+  ]);
+  const cleaned = (name || "")
+    .replace(/[«»"'„“”()\[\]{}]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  let words = cleaned
+    .split(/\s+/)
+    .map((w) => w.replace(/^[.,:;!?—–-]+|[.,:;!?—–-]+$/g, ""))
+    .filter(Boolean);
+  const meaningful = words.filter((w) => !legal.has(w.toLocaleLowerCase("ru")));
+  if (meaningful.length > 0) words = meaningful;
+  if (words.length >= 2) {
+    return (words[0][0] + words[1][0]).toLocaleUpperCase("ru");
+  }
+  if (words.length === 1) {
+    const letters = words[0].replace(/[^\p{L}\p{N}]/gu, "");
+    if (letters) return letters.slice(0, 2).toLocaleUpperCase("ru");
+  }
+  const fallback = (email || "").split("@")[0].replace(/[^\p{L}\p{N}]/gu, "");
+  return fallback.slice(0, 2).toLocaleUpperCase("ru") || "?";
 }
 
 /** Тон кружка по адресу — пастельные кружки, как в макете. */
@@ -9550,7 +9598,66 @@ window.addEventListener("DOMContentLoaded", () => {
   initToastAction();
   initComposeDrop();
   initLayout();
+  wireAppRail();
   void loadAppInfo();
   void checkBackend();
   void initMail();
 });
+
+
+/* ===== TASK-114: Slim 44px left navigation rail (Variant C) ===== */
+function syncRailThemeBtn(theme: ThemeName): void {
+  const railTheme = document.getElementById("rail-theme");
+  if (!railTheme) return;
+  const nextLight = theme === "dark";
+  railTheme.title = nextLight ? "Светлая тема" : "Тёмная тема";
+  railTheme.setAttribute("aria-label", railTheme.title);
+  railTheme.innerHTML = nextLight
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+}
+
+function wireAppRail(): void {
+  const rail = document.getElementById("app-rail");
+  if (!rail) return;
+  const mailBtn = document.getElementById("rail-mail");
+  const calBtn = document.getElementById("rail-cal");
+  const contactsBtn = document.getElementById("rail-contacts");
+  const themeBtn = document.getElementById("rail-theme");
+  const settingsBtnRail = document.getElementById("rail-settings");
+
+  const syncActive = (): void => {
+    const calOpen = Boolean(calendarView && !calendarView.classList.contains("hidden"));
+    mailBtn?.classList.toggle("on", !calOpen);
+    calBtn?.classList.toggle("on", calOpen);
+  };
+
+  mailBtn?.addEventListener("click", () => {
+    if (calendarView && !calendarView.classList.contains("hidden")) closeCalendar();
+    syncActive();
+  });
+  calBtn?.addEventListener("click", () => {
+    if (calendarView?.classList.contains("hidden")) void openCalendar();
+    else closeCalendar();
+    syncActive();
+  });
+  contactsBtn?.addEventListener("click", () => {
+    openContactsWindow();
+  });
+  themeBtn?.addEventListener("click", () => {
+    document.getElementById("theme-btn")?.click();
+  });
+  settingsBtnRail?.addEventListener("click", () => {
+    document.getElementById("settings-btn")?.click();
+  });
+
+  if (calendarView) {
+    new MutationObserver(syncActive).observe(calendarView, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
+  const currentTheme = (document.documentElement.dataset.theme === "dark" ? "dark" : "light") as ThemeName;
+  syncRailThemeBtn(currentTheme);
+  syncActive();
+}
