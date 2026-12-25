@@ -4076,8 +4076,8 @@ function renderFolders(folders: FolderInfo[]): void {
     head.className = isActive ? "acct-head active" : "acct-head";
     head.title = isActive ? "" : `Открыть ящик ${a.email}`;
     const caret = document.createElement("span");
-    caret.className = "caret";
-    caret.textContent = expanded ? "▼" : "▶";
+    caret.className = expanded ? "caret ui-chevron open" : "caret ui-chevron";
+    caret.innerHTML = CHEVRON_SVG;
     caret.title = expanded ? "Свернуть ящик" : "Раскрыть ящик";
     caret.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -4185,9 +4185,10 @@ function renderFolders(folders: FolderInfo[]): void {
         fli.dataset.folder = item.full;
         fli.style.paddingLeft = `${10 + depth * 14}px`;
         if (kids.length > 0) {
+          const isFolderOpen = !collapsedFolders.has(item.rel);
           const caret = document.createElement("span");
-          caret.className = "folder-caret";
-          caret.textContent = collapsedFolders.has(item.rel) ? "▶" : "▼";
+          caret.className = isFolderOpen ? "folder-caret ui-chevron open" : "folder-caret ui-chevron";
+          caret.innerHTML = CHEVRON_SVG;
           caret.addEventListener("click", (e) => {
             e.stopPropagation();
             if (collapsedFolders.has(item.rel)) collapsedFolders.delete(item.rel);
@@ -6076,8 +6077,8 @@ function renderMessages(): void {
       if (badge) grDot.style.background = badge.color;
     }
     const caret = document.createElement("span");
-    caret.className = "gr-caret";
-    caret.textContent = isCollapsed ? "▶" : "▼";
+    caret.className = isCollapsed ? "gr-caret ui-chevron" : "gr-caret ui-chevron open";
+    caret.innerHTML = CHEVRON_SVG;
     const label = document.createElement("span");
     label.className = "gr-title";
     label.textContent = title;
@@ -9613,6 +9614,10 @@ window.addEventListener("DOMContentLoaded", () => {
   void initMail();
 });
 
+
+/* ===== TASK-116: Crisp rotating SVG chevron (matches Compact Pro mockup) ===== */
+const CHEVRON_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
 
 /* ===== TASK-114: Slim 44px left navigation rail (Variant C) ===== */
 function syncRailThemeBtn(theme: ThemeName): void {

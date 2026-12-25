@@ -6745,3 +6745,645 @@ html[data-theme="light"] #ai-summary-text {
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") no-repeat center / contain;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") no-repeat center / contain;
 }
+
+
+/* =========================================================================
+   TASK-116: 1:1 Compact Pro mockup parity — left-aligned search, exact
+   tokens/fonts/surfaces, rotating SVG chevrons, borderless filter tabs
+   ========================================================================= */
+
+/* Exact mockup design tokens (Light & Dark) */
+:root {
+  --font-ui: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Manrope", "Golos Text", system-ui, sans-serif;
+  --font-reading: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+
+  --chrome: #0f131a;
+  --rail: #141922;
+  --canvas: #181e28;
+  --surface1: #1c232f;
+  --surface2: #1f2734;
+  --hover: #222b39;
+  --sel: #1e2e47;
+  --stroke: #252e3c;
+  --stroke2: #202836;
+  --line: #252e3c;
+  --edge: #354155;
+  --field: #1c232f;
+  --panel: #141922;
+  --bg-app: #181e28;
+  --bg-card: #1c232f;
+  --bg-elev: #1f2734;
+  --bg-elev-solid: #1f2734;
+
+  --text-strong: #f2f5fa;
+  --text: #eaeff6;
+  --text2: #b1bdd0;
+  --text3: #7f8ea4;
+  --text-faint: #58667b;
+  --ai-text: #d7e0ec;
+
+  --accent: #5a96ec;
+  --accent-hover: #72a8f2;
+  --accent-ink: #0b1018;
+  --accent-soft: rgba(90, 150, 236, 0.16);
+  --accent-weak: rgba(90, 150, 236, 0.12);
+  --accent-weak-2: rgba(90, 150, 236, 0.18);
+  --accent-line: rgba(90, 150, 236, 0.34);
+
+  --danger: #f07171;
+  --warn: #f0b462;
+  --ok: #5bc486;
+  --titlebar-h: 38px;
+}
+
+html[data-theme="light"] {
+  --chrome: #eaeef3;
+  --rail: #f3f5f8;
+  --canvas: #ffffff;
+  --surface1: #f4f6f9;
+  --surface2: #f0f3f7;
+  --hover: #ecf0f5;
+  --sel: #e8f0fa;
+  --stroke: #dfe4ea;
+  --stroke2: #eaedf2;
+  --line: #dfe4ea;
+  --edge: #c5cdd8;
+  --field: #ffffff;
+  --panel: #f3f5f8;
+  --bg-app: #f3f5f8;
+  --bg-card: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-elev-solid: #ffffff;
+
+  --text-strong: #131922;
+  --text: #131922;
+  --text2: #3c4a5c;
+  --text3: #5f6e82;
+  --text-faint: #8d9bae;
+  --ai-text: #273244;
+
+  --accent: #1456a5;
+  --accent-hover: #0f4585;
+  --accent-soft: #e5eef9;
+  --accent-ink: #ffffff;
+  --accent-weak: rgba(20, 86, 165, 0.08);
+  --accent-weak-2: rgba(20, 86, 165, 0.13);
+  --accent-line: rgba(20, 86, 165, 0.28);
+
+  --danger: #b42318;
+  --warn: #9a4a06;
+  --ok: #067647;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-ui);
+}
+body {
+  background: var(--canvas);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ===== Titlebar: search firmly LEFT-ALIGNED right after POS Mail ===== */
+#titlebar,
+html[data-theme="light"] #titlebar {
+  height: 38px !important;
+  padding: 0 6px 0 12px !important;
+  gap: 0 !important;
+  background: var(--chrome) !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  justify-content: flex-start !important;
+}
+#titlebar .tb-left {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  gap: 9px !important;
+  padding-right: 0 !important;
+}
+#titlebar .appname,
+html[data-theme="light"] #titlebar .appname {
+  font-family: var(--font-display);
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+  color: var(--text) !important;
+}
+#titlebar .tb-find {
+  flex: 0 1 420px !important;
+  min-width: 190px !important;
+  max-width: 420px !important;
+  margin: 0 auto 0 18px !important;
+  justify-content: flex-start !important;
+}
+#titlebar .tb-find .tb-search {
+  flex: 1 1 auto !important;
+  max-width: 420px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+#titlebar .tb-search .search-field {
+  height: 27px !important;
+  padding: 0 4px 0 9px !important;
+  border: 1px solid var(--stroke) !important;
+  border-radius: 5px !important;
+  background: var(--field) !important;
+  box-shadow: none !important;
+}
+#titlebar .tb-search .search-field:focus-within {
+  border-color: var(--accent-line) !important;
+}
+#titlebar .tb-search .search-ic {
+  width: 13px !important;
+  height: 13px !important;
+  color: var(--text-faint) !important;
+}
+#titlebar .tb-search #search-box {
+  height: 25px !important;
+  font-size: 12.5px !important;
+  color: var(--text) !important;
+}
+#titlebar .tb-search #search-box::placeholder {
+  color: var(--text-faint) !important;
+}
+#scope-btn,
+html[data-theme="light"] #scope-btn {
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--text3) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  padding: 2px 6px !important;
+  height: 20px !important;
+}
+#scope-btn:hover,
+#scope-btn.all {
+  background: var(--hover) !important;
+  color: var(--accent) !important;
+}
+#titlebar .tb-btns {
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+  gap: 2px !important;
+}
+#titlebar .tb-btns button {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 4px !important;
+  color: var(--text2) !important;
+}
+#titlebar .tb-btns button:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+#titlebar #win-close:hover {
+  background: var(--danger) !important;
+  color: #ffffff !important;
+}
+
+/* ===== Left 44px rail: exact mockup active pill ===== */
+body.main-window #workspace > #app-rail {
+  width: 44px !important;
+  flex: 0 0 44px !important;
+  background: var(--chrome) !important;
+  border-right: 1px solid var(--stroke) !important;
+  padding: 10px 0 !important;
+  gap: 6px !important;
+}
+#workspace > #app-rail .rail-btn {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 5px !important;
+  color: var(--text3) !important;
+  background: transparent !important;
+}
+#workspace > #app-rail .rail-btn svg {
+  width: 15.5px !important;
+  height: 15.5px !important;
+}
+#workspace > #app-rail .rail-btn:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+#workspace > #app-rail .rail-btn.on {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+#workspace > #app-rail .rail-btn.on::before {
+  display: none !important;
+}
+
+/* ===== Crisp rotating Lucide SVG chevrons everywhere ===== */
+.ui-chevron,
+html[data-theme="light"] .acct-head .caret.ui-chevron,
+#messages li.group-head .gr-caret.ui-chevron,
+#messages li .folder-caret.ui-chevron,
+.acct-head .caret.ui-chevron,
+.folder-caret.ui-chevron {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 13px !important;
+  height: 13px !important;
+  flex: 0 0 13px !important;
+  color: var(--text-faint) !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  transition: transform 150ms cubic-bezier(0.22, 0.61, 0.36, 1), color 120ms ease;
+  transform: rotate(0deg);
+}
+.ui-chevron svg {
+  width: 12.5px !important;
+  height: 12.5px !important;
+  display: block;
+}
+.ui-chevron.open {
+  transform: rotate(90deg) !important;
+}
+.acct-head:hover .ui-chevron,
+.folder:hover .ui-chevron,
+li.group-head:hover .ui-chevron {
+  color: var(--text2) !important;
+}
+
+/* ===== Sidebar (#folder-tree): exact mockup density & calm hairlines ===== */
+#folder-tree,
+html[data-theme="light"] #folder-tree {
+  background: var(--rail) !important;
+  border-right: 1px solid var(--stroke) !important;
+  padding: 0 !important;
+}
+#folder-tree .compose-row {
+  padding: 10px 10px 8px !important;
+  gap: 6px !important;
+  margin: 0 !important;
+}
+#folder-tree .compose-row .btn-new,
+html[data-theme="light"] #folder-tree .compose-row .btn-new {
+  height: 32px !important;
+  border-radius: 5px !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  border: 0 !important;
+}
+#folder-tree .compose-row .btn-new:hover {
+  background: var(--accent-hover) !important;
+}
+#folder-tree .compose-row .btn-check,
+#folder-tree .compose-row .pane-fold.inline-fold {
+  height: 32px !important;
+  width: 30px !important;
+  border-radius: 5px !important;
+  border: 1px solid var(--stroke) !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+}
+#folder-tree .compose-row .pane-fold.inline-fold {
+  border-color: transparent !important;
+  width: 24px !important;
+}
+#folder-tree .compose-row .btn-check:hover,
+#folder-tree .compose-row .pane-fold.inline-fold:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+#folder-tree .folders-scroll {
+  padding: 0 6px 10px !important;
+}
+html[data-theme="light"] #folder-list li.acct,
+#folder-list li.acct {
+  padding: 0 !important;
+  margin-bottom: 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+.acct-head,
+html[data-theme="light"] .acct-head {
+  height: 30px;
+  padding: 0 8px !important;
+  border-radius: 4px !important;
+  gap: 5px !important;
+  background: transparent !important;
+}
+.acct-head:hover,
+html[data-theme="light"] .acct-head:hover {
+  background: var(--hover) !important;
+}
+.acct-head.active,
+html[data-theme="light"] .acct-head.active {
+  background: transparent !important;
+}
+.acct-head .stripe {
+  width: 2px !important;
+  height: 12px !important;
+  border-radius: 2px !important;
+  opacity: 0.72;
+}
+.acct-head .mail,
+html[data-theme="light"] .acct-head .mail {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--text) !important;
+}
+.acct-head .badge,
+html[data-theme="light"] .acct-head .badge {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: var(--text3) !important;
+}
+.acct-folders li.folder,
+html[data-theme="light"] .acct-folders li.folder {
+  height: 28px !important;
+  padding: 0 8px 0 22px !important;
+  border-radius: 4px !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--text2) !important;
+  gap: 7px !important;
+  box-shadow: none !important;
+}
+.acct-folders li.folder:hover,
+html[data-theme="light"] .acct-folders li.folder:hover {
+  background: var(--hover) !important;
+}
+.acct-folders li.folder.selected,
+html[data-theme="light"] .acct-folders li.folder.selected {
+  background: var(--sel) !important;
+  color: var(--text) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+.acct-folders li.folder.selected .ic {
+  color: var(--accent) !important;
+}
+.acct-folders li.folder .ic {
+  color: var(--text3);
+}
+.acct-folders li.folder.unread .cnt,
+html[data-theme="light"] .acct-folders li.folder.unread .cnt {
+  color: var(--text3) !important;
+  font-weight: 400 !important;
+}
+.acct-folders li.folder.selected.unread .cnt,
+html[data-theme="light"] .acct-folders li.folder.selected.unread .cnt {
+  color: var(--accent) !important;
+  font-weight: 600 !important;
+}
+#folder-tree .folders-foot {
+  margin: 0 !important;
+  padding: 8px !important;
+  border-top: 1px solid var(--stroke) !important;
+}
+#folder-tree .folders-foot .add-account,
+html[data-theme="light"] #folder-tree .folders-foot .add-account {
+  justify-content: flex-start !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  height: 30px !important;
+  padding: 0 8px !important;
+}
+#folder-tree .folders-foot .add-account:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+
+/* ===== Message list header & borderless flat filter tabs ===== */
+#message-list .list-head,
+html[data-theme="light"] #message-list .list-head {
+  margin: 0 !important;
+  padding: 10px 14px 8px !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  background: var(--canvas) !important;
+}
+#list-folder-title,
+html[data-theme="light"] #list-folder-title {
+  font-family: var(--font-display) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--text) !important;
+}
+#list-folder-sub,
+html[data-theme="light"] #list-folder-sub {
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: var(--text3) !important;
+}
+.filter-row {
+  gap: 2px !important;
+  margin-top: 6px !important;
+}
+.fchip,
+html[data-theme="light"] .fchip {
+  height: 24px !important;
+  padding: 0 9px !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--text3) !important;
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+}
+.fchip:hover,
+html[data-theme="light"] .fchip:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+.fchip.active,
+html[data-theme="light"] .fchip.active {
+  background: var(--surface1) !important;
+  color: var(--text) !important;
+  font-weight: 600 !important;
+}
+
+/* Group headers matching mockup sticky rails */
+#messages li.group-head,
+html[data-theme="light"] #messages li.group-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--rail) !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  padding: 5px 14px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: var(--text3) !important;
+  gap: 6px !important;
+}
+#messages li.group-head .gr-title,
+html[data-theme="light"] #messages li.group-head .gr-title {
+  font-weight: 600 !important;
+  color: var(--text3) !important;
+}
+#messages li.group-head .cnt,
+html[data-theme="light"] #messages li.group-head .cnt {
+  margin-left: auto;
+  font-size: 10.5px !important;
+  font-weight: 400 !important;
+  color: var(--text-faint) !important;
+}
+
+/* Message rows matching mockup 1:1 weights & colors */
+#messages li.m-row,
+html[data-theme="light"] #messages li.m-row {
+  background: var(--canvas) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  padding: 9px 14px !important;
+  box-shadow: none !important;
+}
+#messages li.m-row:hover,
+html[data-theme="light"] #messages li.m-row:hover {
+  background: var(--hover) !important;
+}
+#messages li.m-row.active,
+#messages li.m-row.selected,
+#messages li.m-row.multi,
+html[data-theme="light"] #messages li.m-row.active,
+html[data-theme="light"] #messages li.m-row.selected,
+html[data-theme="light"] #messages li.m-row.multi {
+  background: var(--sel) !important;
+}
+#messages li.m-row .from,
+html[data-theme="light"] #messages li.m-row .from {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: var(--text) !important;
+}
+#messages li.m-row .subject,
+html[data-theme="light"] #messages li.m-row .subject {
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  color: var(--text2) !important;
+}
+#messages li.m-row .m-ai,
+html[data-theme="light"] #messages li.m-row .m-ai {
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: var(--text3) !important;
+  line-height: 1.38 !important;
+}
+#messages li.m-row.unread,
+html[data-theme="light"] #messages li.m-row.unread {
+  box-shadow: inset 2px 0 0 var(--accent) !important;
+}
+#messages li.m-row.unread .from,
+html[data-theme="light"] #messages li.m-row.unread .from {
+  font-weight: 700 !important;
+  color: var(--text-strong) !important;
+}
+#messages li.m-row.unread .subject,
+html[data-theme="light"] #messages li.m-row.unread .subject {
+  font-weight: 600 !important;
+  color: var(--text-strong) !important;
+}
+body:not(.dense-list) #messages li.m-row.unread .m-time,
+html[data-theme="light"] body:not(.dense-list) #messages li.m-row.unread .m-time {
+  color: var(--accent) !important;
+  font-weight: 500 !important;
+}
+
+/* Remove thick splitter gaps between panes */
+.splitter-v {
+  width: 4px !important;
+  margin: 0 -2px;
+  z-index: 4;
+  background: transparent;
+}
+#message-list,
+html[data-theme="light"] #message-list {
+  border-right: 1px solid var(--stroke) !important;
+  background: var(--canvas) !important;
+}
+#message-view,
+html[data-theme="light"] #message-view {
+  background: var(--canvas) !important;
+}
+
+/* Clean reader pane header, toolbar, and AI surface */
+.msg-head {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--stroke);
+}
+.msg-subject,
+html[data-theme="light"] .msg-subject,
+body.reader-window .msg-subject {
+  font-family: var(--font-display) !important;
+  font-size: 19px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  line-height: 1.28 !important;
+  color: var(--text) !important;
+}
+#d-from.msg-from .msg-from-name {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--text) !important;
+}
+#d-from.msg-from .msg-from-email {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--text3) !important;
+}
+.msg-actions {
+  gap: 2px !important;
+  margin-top: 8px !important;
+}
+.msg-actions button {
+  height: 28px !important;
+  padding: 0 9px !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+.msg-actions button:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+.msg-actions #reply-btn,
+html[data-theme="light"] .msg-actions #reply-btn {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  font-weight: 500 !important;
+  padding: 0 12px !important;
+}
+.msg-actions #reply-btn:hover {
+  background: var(--accent-hover) !important;
+}
+.act-sep {
+  background: var(--stroke) !important;
+  height: 16px !important;
+  margin: 0 4px !important;
+}
+#ai-summary,
+.ai-summary {
+  background: var(--surface1) !important;
+  border: 1px solid var(--stroke) !important;
+  border-radius: 6px !important;
+  padding: 12px 14px !important;
+}
+#ai-summary-text,
+html[data-theme="light"] #ai-summary-text {
+  font-size: 13px !important;
+  color: var(--text) !important;
+  line-height: 1.5 !important;
+}
+.ai-actions {
+  border-top: 1px solid var(--stroke) !important;
+}

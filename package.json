@@ -1,7 +1,7 @@
 {
   "name": "soroka",
   "private": true,
-  "version": "0.46.64",
+  "version": "0.46.65",
   "type": "module",
   "scripts": {
     "dev": "vite",
