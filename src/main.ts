@@ -5441,7 +5441,7 @@ function messageRow(
   if (ai && ai.summary) {
     const aiLine = document.createElement("div");
     aiLine.className = "m-ai";
-    aiLine.textContent = `✦ ${ai.summary}`;
+    aiLine.textContent = ai.summary;
     li.append(aiLine);
   }
   if (!opts?.plain) {
