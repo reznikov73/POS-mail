@@ -777,6 +777,13 @@ const FETCH_BUDGET: u32 = 40;
 
 /// Внутренний обход диапазона: сервер может ответить ошибкой на одно письмо
 /// (Яндекс: `[UNAVAILABLE] FETCH message N ... backend error`), и тогда падала вся папка.
+/// Ошибка разбора ответа (например, не-UTF-8 байты в BODYSTRUCTURE) способна
+/// оставить непрочитанный хвост в буфере TCP-потока и рассинхронизировать сессию.
+fn is_stream_parse_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    lower.contains("utf-8") || lower.contains("utf8") || lower.contains("parse")
+}
+
 /// Делим диапазон пополам, пока не найдём проблемное письмо, и пропускаем только его.
 fn fetch_bisect(
     session: &mut imap::Session<imap::Connection>,
@@ -785,8 +792,9 @@ fn fetch_bisect(
     out: &mut Vec<MessageHeader>,
     skipped: &mut Vec<u32>,
     budget: &mut u32,
+    abort_session: &mut bool,
 ) {
-    if end < start || *budget == 0 {
+    if end < start || *budget == 0 || *abort_session {
         return;
     }
     *budget -= 1;
@@ -798,19 +806,26 @@ fn fetch_bisect(
             }
         }
         Err(e) => {
+            let msg = e.to_string();
+            if is_stream_parse_error(&msg) {
+                tracing::warn!("FETCH {range}: ошибка разбора ответа ({msg}), прерываем сессию для повтора без BODYSTRUCTURE");
+                *abort_session = true;
+                return;
+            }
             if start == end {
                 skipped.push(start);
-                tracing::warn!("FETCH {range}: письмо не отдаётся сервером — {e}");
+                tracing::warn!("FETCH {range}: письмо не отдаётся сервером — {msg}");
                 return;
             }
             // Ответ мог сбить состояние сессии — сверяемся коротким NOOP.
             if session.noop().is_err() {
-                tracing::warn!("FETCH {range}: сессия не восстановилась — {e}");
+                tracing::warn!("FETCH {range}: сессия не восстановилась — {msg}");
+                *abort_session = true;
                 return;
             }
             let mid = start + (end - start) / 2;
-            fetch_bisect(session, start, mid, out, skipped, budget);
-            fetch_bisect(session, mid + 1, end, out, skipped, budget);
+            fetch_bisect(session, start, mid, out, skipped, budget, abort_session);
+            fetch_bisect(session, mid + 1, end, out, skipped, budget, abort_session);
         }
     }
 }
@@ -823,9 +838,11 @@ fn fetch_range_resilient(
     out: &mut Vec<MessageHeader>,
     skipped: &mut Vec<u32>,
     budget: &mut u32,
-) {
+) -> bool {
     let mut from = start;
-    while from <= end && *budget > 0 {
+    let mut had_error = false;
+    let mut abort_session = false;
+    while from <= end && *budget > 0 && !abort_session {
         let to = (from + FETCH_CHUNK - 1).min(end);
         let range = format!("{from}:{to}");
         *budget -= 1;
@@ -836,12 +853,124 @@ fn fetch_range_resilient(
                 }
             }
             Err(e) => {
-                tracing::warn!("FETCH {range}: сервер ответил ошибкой — {e}");
-                fetch_bisect(session, from, to, out, skipped, budget);
+                had_error = true;
+                let msg = e.to_string();
+                tracing::warn!("FETCH {range}: сервер ответил ошибкой — {msg}");
+                if is_stream_parse_error(&msg) {
+                    abort_session = true;
+                    break;
+                }
+                fetch_bisect(session, from, to, out, skipped, budget, &mut abort_session);
             }
         }
         from = to + 1;
     }
+    had_error || abort_session
+}
+
+/// Загрузка диапазона без BODYSTRUCTURE в новой чистой сессии (обход кривых вложений/кодировок).
+fn fetch_range_lite_fresh(
+    cfg: &AccountConfig,
+    mailbox: &str,
+    start: u32,
+    end: u32,
+    limit: u32,
+) -> Result<(u32, Vec<MessageHeader>), MailError> {
+    with_session(cfg, |session| {
+        let mbox = session
+            .select(mailbox)
+            .map_err(|e| MailError::Protocol(e.to_string()))?;
+        let total = mbox.exists;
+        if total == 0 || end < start {
+            return Ok((total, Vec::new()));
+        }
+        let capped_end = end.min(total);
+        let mut out = Vec::new();
+        let mut from = start;
+        while from <= capped_end {
+            let to = (from + FETCH_CHUNK - 1).min(capped_end);
+            let range = format!("{from}:{to}");
+            match session.fetch(&range, HEADER_QUERY_LITE) {
+                Ok(msgs) => {
+                    for m in msgs.iter() {
+                        out.push(header_from_fetch(m));
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("{mailbox}: FETCH {range} без BODYSTRUCTURE не удался — {e}");
+                }
+            }
+            from = to + 1;
+        }
+        if out.is_empty() {
+            // Запасной путь: UID SEARCH + UID FETCH без BODYSTRUCTURE.
+            match session.uid_search("ALL") {
+                Ok(all_uids) => {
+                    let mut uids: Vec<u32> = all_uids.into_iter().collect();
+                    uids.sort_unstable();
+                    let take = uids.len().saturating_sub(limit as usize);
+                    let tail = &uids[take..];
+                    for chunk in tail.chunks(FETCH_CHUNK as usize) {
+                        let set = chunk
+                            .iter()
+                            .map(|u| u.to_string())
+                            .collect::<Vec<_>>()
+                            .join(",");
+                        match session.uid_fetch(&set, HEADER_QUERY_LITE) {
+                            Ok(msgs) => {
+                                for m in msgs.iter() {
+                                    out.push(header_from_fetch(m));
+                                }
+                            }
+                            Err(e) => {
+                                tracing::warn!("{mailbox}: UID FETCH {set} без BODYSTRUCTURE не удался — {e}");
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("{mailbox}: UID SEARCH ALL не удался — {e}");
+                }
+            }
+        }
+        Ok((total, out))
+    })
+}
+
+/// Загрузка списка UID без BODYSTRUCTURE в новой чистой сессии.
+fn fetch_uids_lite_fresh(
+    cfg: &AccountConfig,
+    mailbox: &str,
+    uids: &[u32],
+) -> Vec<MessageHeader> {
+    if uids.is_empty() {
+        return Vec::new();
+    }
+    let res = with_session(cfg, |session| {
+        session
+            .select(mailbox)
+            .map_err(|e| MailError::Protocol(e.to_string()))?;
+        let mut out = Vec::new();
+        for chunk in uids.chunks(FETCH_CHUNK as usize) {
+            let set = chunk
+                .iter()
+                .map(|u| u.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            match session.uid_fetch(&set, HEADER_QUERY_LITE) {
+                Ok(msgs) => {
+                    for m in msgs.iter() {
+                        out.push(header_from_fetch(m));
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("{mailbox}: UID FETCH {set} без BODYSTRUCTURE не удался — {e}");
+                }
+            }
+        }
+        Ok(out)
+    });
+    res.unwrap_or_default()
 }
 
 /// Заголовки писем папки: последние `limit` плюс все непрочитанные вне этого окна.
@@ -854,112 +983,136 @@ pub fn fetch_headers(
     mailbox: &str,
     limit: u32,
 ) -> Result<(u32, Vec<MessageHeader>), MailError> {
-    with_session(cfg, |session| {
-        let mbox = session
-            .select(mailbox)
-            .map_err(|e| MailError::Protocol(e.to_string()))?;
-        let total = mbox.exists;
-        if total == 0 {
-            return Ok((0, Vec::new()));
-        }
-        let start = if total > limit { total - limit + 1 } else { 1 };
-        let mut out: Vec<MessageHeader> = Vec::new();
-        let mut skipped: Vec<u32> = Vec::new();
-        let mut budget = FETCH_BUDGET;
-        fetch_range_resilient(session, start, total, &mut out, &mut skipped, &mut budget);
-        if out.is_empty() {
-            // TASK-034: пробуем ещё раз упрощённым запросом — без BODYSTRUCTURE.
-            if let Ok(msgs) = session.fetch(format!("{start}:{total}"), HEADER_QUERY_LITE) {
-                for m in msgs.iter() {
-                    out.push(header_from_fetch(m));
-                }
-                if !out.is_empty() {
-                    tracing::info!("{mailbox}: повторный FETCH без BODYSTRUCTURE удался");
-                }
+    let (mut total, mut out, skipped_count, had_error, mut extra_unseen_missing) =
+        with_session(cfg, |session| {
+            let mbox = session
+                .select(mailbox)
+                .map_err(|e| MailError::Protocol(e.to_string()))?;
+            let total = mbox.exists;
+            if total == 0 {
+                return Ok((0u32, Vec::new(), 0usize, false, Vec::new()));
             }
-        }
-        if out.is_empty() {
-            // Fallback: некоторые серверы отклоняют диапазонный sequence FETCH, но отвечают на UID FETCH.
-            if let Ok(all_uids) = session.uid_search("ALL") {
-                let mut uids: Vec<u32> = all_uids.into_iter().collect();
-                uids.sort_unstable();
-                let take = uids.len().saturating_sub(limit as usize);
-                let tail = &uids[take..];
-                if !tail.is_empty() {
-                    let set = tail
+            let start = if total > limit { total - limit + 1 } else { 1 };
+            let mut out: Vec<MessageHeader> = Vec::new();
+            let mut skipped: Vec<u32> = Vec::new();
+            let mut budget = FETCH_BUDGET;
+            let had_error =
+                fetch_range_resilient(session, start, total, &mut out, &mut skipped, &mut budget);
+
+            let mut missing_unseen: Vec<u32> = Vec::new();
+            if total > limit && !had_error {
+                let have: std::collections::HashSet<u32> = out.iter().map(|m| m.uid).collect();
+                let mut missing: Vec<u32> = session
+                    .uid_search("UNSEEN")
+                    .map(|set| set.into_iter().filter(|u| !have.contains(u)).collect())
+                    .unwrap_or_default();
+                missing.sort_unstable();
+                missing.truncate(100);
+                if !missing.is_empty() {
+                    let set = missing
                         .iter()
                         .map(|u| u.to_string())
                         .collect::<Vec<_>>()
                         .join(",");
-                    if let Ok(msgs) = session.uid_fetch(&set, HEADER_QUERY_LITE) {
-                        for m in msgs.iter() {
-                            out.push(header_from_fetch(m));
-                        }
-                        if !out.is_empty() {
-                            tracing::info!("{mailbox}: повторный UID FETCH удался ({})", out.len());
-                        }
-                    }
-                }
-            }
-        }
-        if out.is_empty() {
-            // TASK-032: сервер может не отдать ни одного письма (у Яндекса бывает
-            // «backend error» на всю папку). Это не повод стирать кэш — сообщаем
-            // пустой список, решение о кэше принимает вызывающий код.
-            tracing::warn!("{mailbox}: сервер не отдал ни одного письма из {total}");
-            return Ok((total, Vec::new()));
-        }
-        if !skipped.is_empty() {
-            tracing::warn!("{mailbox}: пропущено писем — {}", skipped.len());
-        }
-        let have: std::collections::HashSet<u32> = out.iter().map(|m| m.uid).collect();
-
-        if total > limit {
-            let mut missing: Vec<u32> = session
-                .uid_search("UNSEEN")
-                .map(|set| set.into_iter().filter(|u| !have.contains(u)).collect())
-                .unwrap_or_default();
-            missing.sort_unstable();
-            missing.truncate(100);
-            if !missing.is_empty() {
-                let set = missing
-                    .iter()
-                    .map(|u| u.to_string())
-                    .collect::<Vec<_>>()
-                    .join(",");
-                match session.uid_fetch(&set, HEADER_QUERY) {
-                    Ok(extra) => {
-                        for m in extra.iter() {
-                            let h = header_from_fetch(m);
-                            if !out.iter().any(|x| x.uid == h.uid) {
-                                out.push(h);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        tracing::warn!("UID FETCH {set}: {e}; пробуем по одному");
-                        for uid in &missing {
-                            if let Ok(one) = session.uid_fetch(uid.to_string(), HEADER_QUERY) {
-                                for m in one.iter() {
-                                    let h = header_from_fetch(m);
-                                    if !out.iter().any(|x| x.uid == h.uid) {
-                                        out.push(h);
-                                    }
+                    match session.uid_fetch(&set, HEADER_QUERY) {
+                        Ok(extra) => {
+                            for m in extra.iter() {
+                                let h = header_from_fetch(m);
+                                if !out.iter().any(|x| x.uid == h.uid) {
+                                    out.push(h);
                                 }
                             }
                         }
+                        Err(e) => {
+                            tracing::warn!("{mailbox}: UID FETCH UNSEEN {set}: {e}; догрузим без BODYSTRUCTURE в новой сессии");
+                            missing_unseen = missing;
+                        }
+                    }
+                }
+            }
+            Ok((total, out, skipped.len(), had_error, missing_unseen))
+        })?;
+
+    if total == 0 {
+        return Ok((0, Vec::new()));
+    }
+
+    let start = if total > limit { total - limit + 1 } else { 1 };
+    let expected = (total - start + 1) as usize;
+
+    // Если BODYSTRUCTURE сломал разбор (например, raw Windows-1251 в имени вложения у Majordomo),
+    // прежняя сессия уже рассинхронизирована — обязательно повторяем в НОВОЙ сессии без BODYSTRUCTURE.
+    if out.is_empty() || had_error || skipped_count > 0 || out.len() < expected {
+        if let Ok((fresh_total, lite)) = fetch_range_lite_fresh(cfg, mailbox, start, total, limit) {
+            total = fresh_total.max(total);
+            if !lite.is_empty() {
+                if out.is_empty() {
+                    tracing::info!(
+                        "{mailbox}: повторный FETCH без BODYSTRUCTURE в новой сессии удался ({})",
+                        lite.len()
+                    );
+                    out = lite;
+                } else {
+                    let mut merged = 0usize;
+                    for h in lite {
+                        if !out.iter().any(|x| x.uid == h.uid) {
+                            out.push(h);
+                            merged += 1;
+                        }
+                    }
+                    if merged > 0 {
+                        tracing::info!(
+                            "{mailbox}: догружено {merged} писем без BODYSTRUCTURE в новой сессии"
+                        );
                     }
                 }
             }
         }
+    }
 
-        // свежие — вверх
-        out.sort_by_key(|m| std::cmp::Reverse(m.seq));
-        Ok((total, out))
-    })
+    // Если в первой сессии была ошибка на окне, непрочитанные за окном тоже проверим в чистой сессии.
+    if total > limit && had_error && extra_unseen_missing.is_empty() {
+        let have: std::collections::HashSet<u32> = out.iter().map(|m| m.uid).collect();
+        if let Ok(mut missing) = with_session(cfg, |session| {
+            session
+                .select(mailbox)
+                .map_err(|e| MailError::Protocol(e.to_string()))?;
+            let list: Vec<u32> = session
+                .uid_search("UNSEEN")
+                .map(|set| set.into_iter().filter(|u| !have.contains(u)).collect())
+                .unwrap_or_default();
+            Ok(list)
+        }) {
+            missing.sort_unstable();
+            missing.truncate(100);
+            extra_unseen_missing = missing;
+        }
+    }
+
+    if !extra_unseen_missing.is_empty() {
+        for h in fetch_uids_lite_fresh(cfg, mailbox, &extra_unseen_missing) {
+            if !out.iter().any(|x| x.uid == h.uid) {
+                out.push(h);
+            }
+        }
+    }
+
+    if out.is_empty() {
+        // TASK-032: сервер может не отдать ни одного письма (у Яндекса бывает
+        // «backend error» на всю папку). Это не повод стирать кэш — сообщаем
+        // пустой список, решение о кэше принимает вызывающий код.
+        tracing::warn!("{mailbox}: сервер не отдал ни одного письма из {total}");
+        return Ok((total, Vec::new()));
+    }
+    if skipped_count > 0 {
+        tracing::warn!("{mailbox}: пропущено писем на основном проходе — {skipped_count}");
+    }
+
+    // свежие — вверх
+    out.sort_by_key(|m| std::cmp::Reverse(m.seq));
+    Ok((total, out))
 }
 
-/// Помечает письмо прочитанным/непрочитанным (IMAP \Seen) — TASK-008.
 /// Заголовки более старых писем — диапазон перед уже загруженными (TASK-092).
 ///
 /// `before_seq` — наименьший seq в кэше; грузим до `limit` писем прямо перед ним.
@@ -974,24 +1127,28 @@ pub fn fetch_older(
     }
     let end = before_seq - 1;
     let start = if end > limit { end - limit + 1 } else { 1 };
-    with_session(cfg, |session| {
+    let expected = (end - start + 1) as usize;
+    let (mut out, had_error) = with_session(cfg, |session| {
         session
             .select(mailbox)
             .map_err(|e| MailError::Protocol(e.to_string()))?;
         let mut out: Vec<MessageHeader> = Vec::new();
         let mut skipped: Vec<u32> = Vec::new();
         let mut budget = FETCH_BUDGET;
-        fetch_range_resilient(session, start, end, &mut out, &mut skipped, &mut budget);
-        if out.is_empty() {
-            // Тот же запасной путь, что и при синхронизации (TASK-034).
-            if let Ok(msgs) = session.fetch(format!("{start}:{end}"), HEADER_QUERY_LITE) {
-                for m in msgs.iter() {
-                    out.push(header_from_fetch(m));
+        let had_error =
+            fetch_range_resilient(session, start, end, &mut out, &mut skipped, &mut budget);
+        Ok((out, had_error || !skipped.is_empty()))
+    })?;
+    if out.is_empty() || had_error || out.len() < expected {
+        if let Ok((_, lite)) = fetch_range_lite_fresh(cfg, mailbox, start, end, limit) {
+            for h in lite {
+                if !out.iter().any(|x| x.uid == h.uid) {
+                    out.push(h);
                 }
             }
         }
-        Ok(out)
-    })
+    }
+    Ok(out)
 }
 
 pub fn set_seen(cfg: &AccountConfig, folder: &str, uid: u32, seen: bool) -> Result<(), MailError> {
