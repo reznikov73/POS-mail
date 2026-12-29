@@ -350,6 +350,7 @@ pub fn run() {
             set_window_rect,
             commands::analyze_message,
             commands::get_analyses,
+            commands::get_smart_feed_items,
             commands::set_flagged,
             commands::move_to_spam,
             commands::export_event_ics,

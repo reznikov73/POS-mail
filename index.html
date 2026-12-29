@@ -2,6 +2,7 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/fonts.css" />
     <link rel="stylesheet" href="/src/styles.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>POS Mail</title>
@@ -22,6 +23,7 @@
           <div class="search-field">
             <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input id="search-box" type="text" placeholder="Поиск по письмам…  ( / )" autocomplete="off" />
+              <div id="search-history" class="search-history hidden"></div>
             <button id="search-clear" class="hidden" type="button" title="Очистить поиск">✕</button>
             <div id="scope-wrap">
               <button id="scope-btn" type="button" title="Где искать: в этой папке или во всех папках">в папке</button>
@@ -61,17 +63,40 @@
           </div>
         </div>
         <span class="tb-sep"></span>
-        <button id="win-min" class="icon-only" type="button" title="Свернуть">─</button>
-        <button id="win-max" class="icon-only" type="button" title="Развернуть">▢</button>
-        <button id="win-close" class="icon-only" type="button" title="Закрыть">✕</button>
+        <button id="win-min" class="icon-only" type="button" title="Свернуть" aria-label="Свернуть"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2 6h8"/></svg></button>
+        <button id="win-max" class="icon-only" type="button" title="Развернуть" aria-label="Развернуть"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="0.8"/></svg></button>
+        <button id="win-close" class="icon-only" type="button" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5"/></svg></button>
       </div>
     </header>
-    <div id="app">
+    <div id="workspace">
+      <nav id="app-rail" aria-label="Разделы">
+        <button id="rail-mail" class="rail-btn on" type="button" title="Почта" aria-label="Почта">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        </button>
+        <button id="rail-feed" class="rail-btn" type="button" title="Умная лента" aria-label="Умная лента">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg>
+          <span id="rail-feed-badge" class="rail-badge hidden">0</span>
+        </button>
+        <button id="rail-cal" class="rail-btn" type="button" title="Календарь" aria-label="Календарь">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </button>
+        <button id="rail-contacts" class="rail-btn" type="button" title="Контакты" aria-label="Контакты">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </button>
+        <div class="rail-spacer"></div>
+        <button id="rail-theme" class="rail-btn" type="button" title="Переключить тему" aria-label="Переключить тему">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        </button>
+        <button id="rail-settings" class="rail-btn" type="button" title="Настройки" aria-label="Настройки">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </nav>
+      <div id="app">
       <aside id="folder-tree" class="pane">
         <div class="pane-head">
           <h2>Папки</h2>
         </div>
-        <button class="pane-expand" id="expand-folders" type="button" title="Развернуть панель папок">›</button>
+        <button class="pane-expand" id="expand-folders" type="button" title="Развернуть панель папок" data-label="Папки">›</button>
         <div class="pane-content">
           <div class="compose-row pane-drag">
             <button id="compose-btn" class="btn-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Написать</button>
@@ -99,7 +124,7 @@
         <div class="pane-head">
           <h2>Письма</h2>
         </div>
-        <button class="pane-expand" id="expand-list" type="button" title="Развернуть список">›</button>
+        <button class="pane-expand" id="expand-list" type="button" title="Развернуть список" data-label="Письма">›</button>
         <div class="pane-content">
           <div class="list-head pane-drag">
             <div class="list-head-row">
@@ -129,6 +154,9 @@
                     <button type="button" data-group="none">Без группировки</button>
                   </div>
                 </div>
+                <button id="density-toggle" class="tool-ic" type="button" title="Плотный список" aria-label="Плотный список" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                </button>
                 <button class="pane-fold inline-fold" id="fold-list" type="button" title="Свернуть список">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
                 </button>
@@ -137,19 +165,19 @@
             <div id="list-filters" class="filter-row" role="tablist" aria-label="Фильтр писем">
               <button class="fchip active" type="button" data-filter="all">Все</button>
               <button class="fchip" type="button" data-filter="unread">Непрочитанные</button>
-              <button class="fchip" type="button" data-filter="flagged">Важные</button>
+              <button class="fchip" type="button" data-filter="flagged" title="Письма, отмеченные звездой вручную">Со звездой</button>
               <button class="fchip" type="button" data-filter="attachments">С вложениями</button>
             </div>
             <div id="trash-actions" class="list-actions hidden">
-              <button id="empty-trash" type="button" title="Удалить все письма из корзины">🗑 Очистить корзину</button>
+              <button id="empty-trash" type="button" title="Удалить все письма из корзины"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span>Очистить корзину</span></button>
             </div>
             <div id="bulk-bar" class="bulk-bar hidden">
               <span id="bulk-count" class="bulk-count"></span>
               <button type="button" data-bulk="trash" title="Перенести выбранные письма в корзину">В корзину</button>
               <button type="button" data-bulk="seen" title="Пометить прочитанными">Прочитано</button>
               <button type="button" data-bulk="unseen" title="Пометить непрочитанными">Непрочитано</button>
-              <button type="button" data-bulk="flag" title="Пометить важными">⚑</button>
-              <button type="button" data-bulk="unflag" title="Снять «важное»">Снять ⚑</button>
+              <button type="button" data-bulk="flag" title="Пометить важными"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></button>
+              <button type="button" data-bulk="unflag" title="Снять «важное»">Снять флаг</button>
               <button type="button" data-bulk="clear" title="Снять выделение">✕</button>
             </div>
           </div>
@@ -162,7 +190,7 @@
         <div class="pane-head">
           <h2>Письмо</h2>
         </div>
-        <button class="pane-expand" id="expand-reading" type="button" title="Развернуть панель">›</button>
+        <button class="pane-expand" id="expand-reading" type="button" title="Развернуть панель" data-label="Письмо">›</button>
         <div class="pane-content">
         <button id="reading-back" class="reading-back hidden" type="button">← К списку</button>
         <div id="message-details" class="details hidden">
@@ -223,22 +251,23 @@
               </button>
             </div>
           </div>
+          <div id="conversation-strip" class="conv-strip hidden"></div>
           <div id="ai-summary" class="ai-summary hidden">
             <div class="ai-head">
-              <div class="ai-title">✦ Разбор</div>
+              <div class="ai-title"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg><span>Разбор</span></div>
               <div id="ai-badges" class="ai-badges"></div>
             </div>
             <div id="ai-summary-text"></div>
             <div id="ai-dates" class="ai-date-row hidden"></div>
             <div id="ai-tasks" class="ai-tasks-list hidden"></div>
             <div id="ai-actions" class="ai-actions">
-              <button id="ai-flag-btn" type="button">⚑ В важные</button>
+              <button id="ai-flag-btn" type="button">В важные</button>
               <button id="ai-spam-btn" type="button">В спам</button>
             </div>
           </div>
           <div id="translation-card" class="translation-card hidden">
             <div class="tr-head">
-              <span class="tr-title">🌐 Перевод</span>
+              <span class="tr-title"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>Перевод</span></span>
               <span id="tr-note" class="tr-note"></span>
               <span class="tr-spring"></span>
               <button id="tr-toggle" type="button">Скрыть перевод</button>
@@ -260,9 +289,10 @@
       </section>
     </div>
 
+    <section id="smart-feed-view" class="hidden"></section>
     <section id="calendar-view" class="hidden">
       <div class="cal-head">
-        <div class="cal-title">📅 Календарь</div>
+        <div class="cal-title"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Календарь</span></div>
         <button id="cal-today" type="button">Сегодня</button>
         <div class="cal-nav">
           <button id="cal-prev" type="button" title="Предыдущий месяц">‹</button>
@@ -282,6 +312,7 @@
         </aside>
       </div>
     </section>
+    </div>
 
     <div id="compose-overlay" class="hidden">
       <div id="compose-drop" class="compose-drop hidden">Отпустите файлы — прикреплю их к письму</div>
@@ -289,6 +320,10 @@
         <button class="dlg-x" id="compose-x" type="button" title="Закрыть окно письма">✕</button>
         <div class="compose-head">
           <h2 id="compose-title">Новое письмо</h2>
+          <div id="compose-from-wrap" class="cf-from-inline hidden">
+            <span class="cf-label">От</span>
+            <select id="compose-from" title="Ящик отправителя"></select>
+          </div>
           <span id="compose-saved" class="compose-saved"></span>
           <div class="cf-sig-inline">
             <span class="cf-label">Подпись</span>
@@ -299,6 +334,7 @@
           <div class="cf-row cf-to-row">
             <span class="cf-label">Кому</span>
             <div class="ac-wrap">
+              <div id="compose-to-chips" class="rcpt-chips hidden"></div>
               <input id="compose-to" type="text" placeholder="адрес@почта.ру" autocomplete="off" />
               <div id="compose-to-suggest" class="ac-list hidden"></div>
             </div>
@@ -329,6 +365,12 @@
           <button type="button" id="compose-link" title="Вставить ссылку"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5L7 5.5"/><path d="M9.5 6.5A2.5 2.5 0 0 0 6 6.5l-2 2a2.5 2.5 0 0 0 3.5 3.5L9 10.5"/></svg></button>
           <span class="cf-tb-hint">Ctrl+Enter — отправить</span>
         </div>
+        <div id="compose-link-bar" class="compose-inline-bar hidden">
+          <span class="cf-label">Ссылка</span>
+          <input id="compose-link-url" type="url" placeholder="https://example.com" autocomplete="off" />
+          <button id="compose-link-apply" type="button" class="primary">Вставить</button>
+          <button id="compose-link-cancel" type="button" class="ghost">Отмена</button>
+        </div>
         <div id="compose-body" class="cf-body" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Текст письма"></div>
         <div id="compose-attach-list" class="attach-list hidden"></div>
         <div id="compose-ai-confirm" class="compose-ai-confirm hidden">
@@ -336,6 +378,12 @@
           <button id="compose-ai-replace" type="button">Заменить текст</button>
           <button id="compose-ai-append" type="button">Добавить в конец</button>
           <button id="compose-ai-cancel" type="button">Отмена</button>
+        </div>
+        <div id="compose-discard-confirm" class="compose-inline-bar compose-discard-bar hidden">
+          <span>Сохранить письмо в черновики перед закрытием?</span>
+          <button id="compose-discard-save" type="button" class="primary">Сохранить черновик</button>
+          <button id="compose-discard-drop" type="button" class="danger">Не сохранять</button>
+          <button id="compose-discard-stay" type="button" class="ghost">Остаться</button>
         </div>
         <div class="compose-actions">
           <div class="compose-act-left">
@@ -359,7 +407,7 @@
                 <option value="friendly">Дружелюбно</option>
               </select>
             </span>
-            <button id="compose-improve" type="button" title="ИИ перепишет текст лучше: орфография, ясность, тон">✨ Улучшить</button>
+            <button id="compose-improve" type="button" title="ИИ перепишет текст лучше: орфография, ясность, тон"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg><span>Улучшить</span></button>
             <button id="compose-cancel" type="button">Отмена</button>
           </div>
         </div>
@@ -429,7 +477,7 @@
           <div class="cc-actions cc-actions-2 cc-foot">
             <button id="contact-delete" type="button" class="danger">Удалить</button>
             <span class="cc-foot-spring"></span>
-            <button id="contact-ai" type="button" title="ИИ прочитает последнее письмо от этого адреса и заполнит карточку">✨ Заполнить по письму</button>
+            <button id="contact-ai" type="button" title="ИИ прочитает последнее письмо от этого адреса и заполнит карточку"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg><span>Заполнить по письму</span></button>
             <button id="contact-save" type="button" class="cc-pri">Сохранить</button>
           </div>
           <input id="contacts-file" type="file" accept=".csv,.vcf,.vcard,text/csv,text/vcard" hidden />
@@ -625,7 +673,7 @@
                   </div>
                 </div>
                 <label class="sv-check sv-switch-row">
-                  <span class="sv-opt-txt"><span class="sv-opt-name">Плотный список</span><span class="sv-opt-sub">Одна строка на письмо: тема, время и отправитель компактно</span></span>
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Плотный список</span><span class="sv-opt-sub">Две компактные строки: имя и &lt;email&gt;, тема и категория</span></span>
                   <input id="opt-dense" type="checkbox" />
                 </label>
                 <label class="sv-check sv-switch-row">
@@ -822,7 +870,7 @@
                     <button type="button" data-macro="%Time">%Time</button>
                     <button type="button" data-macro="%Cursor">%Cursor</button>
                     <span class="sv-spring"></span>
-                    <button type="button" id="sig-improve" class="btn-secondary">✨ Улучшить</button>
+                    <button type="button" id="sig-improve" class="btn-secondary"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg><span>Улучшить</span></button>
                   </div>
                   <textarea id="sig-editor" rows="5" placeholder="С уважением, Александр Резников"></textarea>
                   <div class="sig-editor-foot">

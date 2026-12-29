@@ -18,6 +18,10 @@ pub struct DraftRecord {
     pub folder: String,
     pub uid: Option<u32>,
     pub to_addr: String,
+    #[serde(default)]
+    pub cc_addr: String,
+    #[serde(default)]
+    pub bcc_addr: String,
     pub subject: String,
     pub body: String,
     pub attachments: Option<String>,
@@ -242,6 +246,8 @@ impl Store {
                     folder TEXT NOT NULL DEFAULT '',
                     uid INTEGER,
                     to_addr TEXT NOT NULL DEFAULT '',
+                    cc_addr TEXT NOT NULL DEFAULT '',
+                    bcc_addr TEXT NOT NULL DEFAULT '',
                     subject TEXT NOT NULL DEFAULT '',
                     body TEXT NOT NULL DEFAULT '',
                     attachments TEXT,
@@ -462,6 +468,35 @@ impl Store {
                 "CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(folder, thread_key);",
             )
             .map_err(|e| MailError::Store(e.to_string()))?;
+
+        // TASK-112: поля копии и скрытой копии для черновиков.
+        for (col, ddl) in [
+            (
+                "cc_addr",
+                "ALTER TABLE drafts ADD COLUMN cc_addr TEXT NOT NULL DEFAULT ''",
+            ),
+            (
+                "bcc_addr",
+                "ALTER TABLE drafts ADD COLUMN bcc_addr TEXT NOT NULL DEFAULT ''",
+            ),
+        ] {
+            let has: bool = self
+                .conn
+                .query_row(
+                    &format!(
+                        "SELECT COUNT(*) FROM pragma_table_info('drafts') WHERE name = '{col}'"
+                    ),
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )
+                .map(|n| n > 0)
+                .map_err(|e| MailError::Store(e.to_string()))?;
+            if !has {
+                self.conn
+                    .execute_batch(ddl)
+                    .map_err(|e| MailError::Store(e.to_string()))?;
+            }
+        }
 
         // TASK-089: очередь исходящих — письма, которые не ушли без сети.
         self.conn
@@ -1149,14 +1184,16 @@ impl Store {
         self.conn
             .execute(
                 "INSERT OR REPLACE INTO drafts
-                 (account, id, folder, uid, to_addr, subject, body, attachments, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 (account, id, folder, uid, to_addr, cc_addr, bcc_addr, subject, body, attachments, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     d.account,
                     d.id,
                     d.folder,
                     d.uid,
                     d.to_addr,
+                    d.cc_addr,
+                    d.bcc_addr,
                     d.subject,
                     d.body,
                     d.attachments,
@@ -1172,7 +1209,7 @@ impl Store {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT account, id, folder, uid, to_addr, subject, body, attachments, updated_at
+                "SELECT account, id, folder, uid, to_addr, cc_addr, bcc_addr, subject, body, attachments, updated_at
                  FROM drafts WHERE account = ?1 ORDER BY updated_at DESC",
             )
             .map_err(|e| MailError::Store(e.to_string()))?;
@@ -1184,10 +1221,12 @@ impl Store {
                     folder: r.get(2)?,
                     uid: r.get(3)?,
                     to_addr: r.get(4)?,
-                    subject: r.get(5)?,
-                    body: r.get(6)?,
-                    attachments: r.get(7)?,
-                    updated_at: r.get(8)?,
+                    cc_addr: r.get(5)?,
+                    bcc_addr: r.get(6)?,
+                    subject: r.get(7)?,
+                    body: r.get(8)?,
+                    attachments: r.get(9)?,
+                    updated_at: r.get(10)?,
                 })
             })
             .map_err(|e| MailError::Store(e.to_string()))?;
@@ -1723,7 +1762,11 @@ impl Store {
         for row in rows {
             let (raw, n) = row.map_err(|e| MailError::Store(e.to_string()))?;
             let email = extract_email(&raw);
-            if email.is_empty() || seen.contains(&email) || known.contains(&email) {
+            if email.is_empty() || known.contains(&email) {
+                continue;
+            }
+            if let Some(pos) = seen.iter().position(|e| e == &email) {
+                out[pos].count = out[pos].count.saturating_add(n.max(0) as u32);
                 continue;
             }
             seen.push(email.clone());
@@ -1740,6 +1783,57 @@ impl Store {
         Ok(out)
     }
 
+    /// Выборка свежих входящих писем и их ИИ-разборов по всем ящикам для «Умной ленты» (TASK-122).
+    pub fn load_smart_feed_rows(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<(String, u32, String, String, String, bool, bool, bool, String, Option<String>)>, MailError> {
+        let lim = limit.clamp(1, 500) as i64;
+        let sql = r#"SELECT m.folder, m.uid, m.from_addr, m.subject, m.date, m.seen, m.flagged,
+                            m.has_attachments, m.thread_key, a.json
+                     FROM messages m
+                     LEFT JOIN ai_analysis a ON a.folder = m.folder AND a.uid = m.uid
+                     WHERE LOWER(m.folder) NOT LIKE '%spam%'
+                       AND LOWER(m.folder) NOT LIKE '%junk%'
+                       AND LOWER(m.folder) NOT LIKE '%trash%'
+                       AND LOWER(m.folder) NOT LIKE '%sent%'
+                       AND LOWER(m.folder) NOT LIKE '%draft%'
+                       AND LOWER(m.folder) NOT LIKE '%спам%'
+                       AND LOWER(m.folder) NOT LIKE '%корзин%'
+                       AND LOWER(m.folder) NOT LIKE '%удалён%'
+                       AND LOWER(m.folder) NOT LIKE '%удален%'
+                       AND LOWER(m.folder) NOT LIKE '%отправлен%'
+                       AND LOWER(m.folder) NOT LIKE '%черновик%'
+                       AND LOWER(m.folder) NOT LIKE '%исходящ%'
+                     ORDER BY m.rowid DESC
+                     LIMIT ?1"#;
+        let mut stmt = self
+            .conn
+            .prepare(sql)
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![lim], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, u32>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(5)? != 0,
+                    r.get::<_, i64>(6)? != 0,
+                    r.get::<_, i64>(7)? != 0,
+                    r.get::<_, String>(8).unwrap_or_default(),
+                    r.get::<_, Option<String>>(9).unwrap_or(None),
+                ))
+            })
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| MailError::Store(e.to_string()))?);
+        }
+        Ok(out)
+    }
+
     /// Сколько писем связано с адресом и дата последнего (TASK-028).
     pub fn mail_stats(&self, email: &str) -> Result<(u32, String), MailError> {
         let email = extract_email(email);
@@ -1747,24 +1841,43 @@ impl Store {
             return Ok((0, String::new()));
         }
         let like = format!("%{email}%");
-        let count: i64 = self
+        let sql = r#"SELECT m.from_addr, m.date FROM messages m
+                     WHERE LOWER(m.from_addr) LIKE ?1
+                       AND LOWER(m.folder) NOT LIKE '%spam%'
+                       AND LOWER(m.folder) NOT LIKE '%junk%'
+                       AND LOWER(m.folder) NOT LIKE '%trash%'
+                       AND LOWER(m.folder) NOT LIKE '%спам%'
+                       AND LOWER(m.folder) NOT LIKE '%корзин%'
+                       AND LOWER(m.folder) NOT LIKE '%удалён%'
+                       AND LOWER(m.folder) NOT LIKE '%удален%'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM ai_analysis a
+                           WHERE a.folder = m.folder AND a.uid = m.uid
+                             AND LOWER(a.json) LIKE '%"category":"реклама"%'
+                       )
+                     ORDER BY m.rowid DESC"#;
+        let mut stmt = self
             .conn
-            .query_row(
-                "SELECT COUNT(*) FROM messages WHERE LOWER(from_addr) LIKE ?1",
-                params![like],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        let last: String = self
-            .conn
-            .query_row(
-                "SELECT date FROM messages WHERE LOWER(from_addr) LIKE ?1
-                 ORDER BY rowid DESC LIMIT 1",
-                params![like],
-                |r| r.get(0),
-            )
-            .unwrap_or_default();
-        Ok((count.max(0) as u32, last))
+            .prepare(sql)
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![like], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let mut count = 0u32;
+        let mut last = String::new();
+        for row in rows {
+            let (raw_from, date) = row.map_err(|e| MailError::Store(e.to_string()))?;
+            if extract_email(&raw_from) != email {
+                continue;
+            }
+            if count == 0 {
+                last = date;
+            }
+            count += 1;
+        }
+        Ok((count, last))
     }
 
     /// Поиск по теме, отправителю и тексту писем (по кэшу) — TASK-033, TASK-036.
@@ -2033,6 +2146,7 @@ mod tests {
             dates: vec![],
             tasks: vec!["подтвердить".to_string()],
             actions: vec![],
+            due_date: String::new(),
         };
         s.save_analysis("INBOX", 7, Some("тема 7"), &a).unwrap();
         let loaded = s.load_analysis("INBOX", 7).unwrap().unwrap();

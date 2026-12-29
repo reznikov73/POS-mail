@@ -5,6 +5,20 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
+  COMPOSE_GEOM_DEFAULTS,
+  COMPOSE_GEOM_MIN,
+  COMPOSE_GEOM_STORAGE_KEY,
+  physicalToLogicalGeom,
+  sanitizeReaderGeom,
+  shouldUseDarkPaper,
+  type ReaderActionPayload,
+} from "./reader-state.ts";
+import {
+  initReaderWindow as initDetachedReaderWindow,
+  openMessageWindow as openDetachedMessageWindow,
+  type ReaderWindowDeps,
+} from "./reader-window.ts";
+import {
   CONTACTS_COL_LIMITS,
   LAYOUT_DEFAULTS,
   LAYOUT_PANEL_LIST,
@@ -17,6 +31,28 @@ import {
   type LayoutPanelId,
   type LayoutState,
 } from "./layout-math.ts";
+import {
+  initCommandPalette,
+  isCommandPaletteOpen,
+  closeCommandPalette,
+  toggleCommandPalette,
+  type PaletteCommand,
+} from "./command-palette.ts";
+import {
+  isShortcutsHelpOpen,
+  closeShortcutsHelp,
+  toggleShortcutsHelp,
+} from "./shortcuts-help.ts";
+import {
+  formatBytesCompact,
+  isValidEmail,
+  loadSearchHistory,
+  matchesParsedSearch,
+  parseRecipientTokens,
+  parseSearchQuery,
+  pushSearchHistory,
+} from "./search-helpers.ts";
+import { SmartFeedController, type SmartFeedItem } from "./smart-feed.ts";
 
 interface AppInfo { name: string; version: string; git_hash: string; }
 interface PingResult { ok: boolean; time: number; }
@@ -180,8 +216,11 @@ type DraftData = {
   folder: string;
   uid: number | null;
   to_addr: string;
+  cc_addr?: string;
+  bcc_addr?: string;
   subject: string;
   body: string;
+  attachments?: string | null;
   updated_at: number;
 };
 let editingDraft: DraftData | null = null;
@@ -702,7 +741,7 @@ async function improveSignature(): Promise<void> {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "✨ Улучшить";
+      btn.textContent = "Улучшить";
     }
   }
 }
@@ -814,7 +853,7 @@ async function loadBody(uid: number): Promise<void> {
   currentBody = null;
   imagesBtn?.classList.add("hidden");
   renderAttachments(null);
-  if (bodyStatus) bodyStatus.textContent = "Сорока несёт письмо…";
+  if (bodyStatus) bodyStatus.textContent = "Загружаю письмо…";
   if (bodyText) {
     bodyText.textContent = "";
     bodyText.classList.add("hidden");
@@ -909,7 +948,9 @@ function renderBody(res: BodyPayload): void {
         : "";
     }
     const cq = collapseQuotedHtml(res.html);
-    bodyFrame.srcdoc = wrapHtml(cq ? cq.html : res.html, false);
+    const html = cq ? cq.html : res.html;
+    const isDark = document.documentElement.dataset.theme !== "light";
+    bodyFrame.srcdoc = wrapHtml(html, false, shouldUseDarkPaper(html, isDark));
     bodyFrame.classList.remove("hidden");
     if (bodyText) bodyText.classList.add("hidden");
     imagesBtn?.classList.toggle("hidden", !/<img[^>]*\ssrc=/i.test(res.html));
@@ -935,7 +976,7 @@ function renderBody(res: BodyPayload): void {
         quote.textContent = parts.quote;
         quote.classList.add("hidden");
         toggle.dataset.lines = String(parts.lines);
-        toggle.textContent = `Показать цитату · ${parts.lines} строк`;
+        toggle.textContent = `Показать цитату · ${pluralStrok(parts.lines)}`;
       }
     }
     return;
@@ -1330,7 +1371,7 @@ function renderAnalysisCard(a: AiAnalysisData | null): void {
   }
   renderDatesAndTasks(a);
   if (aiFlagBtn && currentMessage) {
-    aiFlagBtn.textContent = currentMessage.flagged ? "⚑ Снять важное" : "⚑ В важные";
+    aiFlagBtn.textContent = currentMessage.flagged ? "Снять важное" : "В важные";
   }
 }
 
@@ -1481,7 +1522,7 @@ function finalizeEvent(one: OneDate, label: string, title: string): ParsedEvent 
 function prettyDateLabel(one: OneDate, raw: string): string {
   const d = one.start;
   const yy = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : "";
-  let label = `📅 ${d.getDate()} ${RU_MONTHS[d.getMonth()]}${yy}`;
+  let label = `${d.getDate()} ${RU_MONTHS[d.getMonth()]}${yy}`;
   if (one.end && one.end.getTime() !== one.start.getTime()) {
     label += ` – ${one.end.getDate()} ${RU_MONTHS[one.end.getMonth()]}`;
   }
@@ -1551,7 +1592,7 @@ function renderDatesAndTasks(a: AiAnalysisData): void {
       const span = document.createElement("span");
       span.className = "ai-date-raw";
       span.textContent = item;
-      span.title = "Сорока не смогла разобрать эту дату — в календарь не отправить";
+      span.title = "Не удалось разобрать дату — в календарь не отправить";
       aiDates.append(span);
       return;
     }
@@ -1581,7 +1622,7 @@ function renderDatesAndTasks(a: AiAnalysisData): void {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "ai-task-cal";
-      b.textContent = "📅";
+      b.innerHTML = '<svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
       b.title = "Добавить событие в календарь";
       const ev = finalizeEvent(one, "", t);
       b.addEventListener("click", () => openEventFormFromParsed(ev, t));
@@ -1836,7 +1877,7 @@ function renderCalDay(): void {
     p.className = "cal-empty";
     p.textContent =
       calEvents.length === 0
-        ? "Событий пока нет. Откройте письмо, в карточке «✦ Разбор» нажмите кнопку с датой («📅 …») — Сорока предложит форму, и после подтверждения событие появится здесь."
+        ? "Событий пока нет. Откройте письмо, в карточке «Разбор» нажмите кнопку с датой — откроется форма, и после подтверждения событие появится здесь."
         : "На этот день событий нет.";
     calDayList.append(p);
     return;
@@ -1926,7 +1967,9 @@ async function openLetterFromCalendar(folder: string, uid: number): Promise<void
 }
 
 function closeCalendar(): void {
-  document.getElementById("app")?.classList.remove("hidden");
+  const sf = document.getElementById("smart-feed-view");
+  const sfOpen = Boolean(sf && !sf.classList.contains("hidden"));
+  if (!sfOpen) document.getElementById("app")?.classList.remove("hidden");
   calendarView?.classList.add("hidden");
   if (calendarBtn) calendarBtn.textContent = "Календарь";
 }
@@ -1943,6 +1986,7 @@ async function reloadCalEvents(): Promise<void> {
 }
 
 async function openCalendar(): Promise<void> {
+  document.getElementById("smart-feed-view")?.classList.add("hidden");
   document.getElementById("app")?.classList.add("hidden");
   calendarView?.classList.remove("hidden");
   if (calendarBtn) calendarBtn.textContent = "Почта";
@@ -1952,19 +1996,31 @@ async function openCalendar(): Promise<void> {
 
 async function requestAnalysis(m: MessageHeader): Promise<void> {
   if (!aiSummary || !aiSummaryText) return;
+  const reqUid = m.uid;
+  const reqFolder = currentFolder;
   aiSummary.classList.remove("hidden");
-  if (!analyses.has(m.uid)) aiSummaryText.textContent = "Сорока думает…";
+  if (!analyses.has(m.uid)) {
+    aiSummaryText.textContent = "Разбираю письмо…";
+    if (aiBadges) aiBadges.innerHTML = "";
+    if (aiDates) { aiDates.innerHTML = ""; aiDates.classList.add("hidden"); }
+    if (aiTasks) { aiTasks.innerHTML = ""; aiTasks.classList.add("hidden"); }
+  }
   try {
     const a = await invoke<AiAnalysisData>("analyze_message", {
-      folder: currentFolder,
-      uid: m.uid,
+      folder: reqFolder,
+      uid: reqUid,
       subject: m.subject,
       from: m.from,
     });
-    analyses.set(m.uid, a);
-    if (currentMessage && currentMessage.uid === m.uid) renderAnalysisCard(a);
+    if (currentFolder !== reqFolder) return;
+    analyses.set(reqUid, a);
+    if (currentMessage && currentMessage.uid === reqUid) renderAnalysisCard(a);
     refreshMessageRow(m); // TASK-078: разбор пришёл — обновляем только эту строку
   } catch (err) {
+    if (!currentMessage || currentMessage.uid !== reqUid || currentFolder !== reqFolder) return;
+    if (aiBadges) aiBadges.innerHTML = "";
+    if (aiDates) { aiDates.innerHTML = ""; aiDates.classList.add("hidden"); }
+    if (aiTasks) { aiTasks.innerHTML = ""; aiTasks.classList.add("hidden"); }
     aiSummaryText.textContent = `Не получилось: ${String(err)}`;
   }
 }
@@ -2158,23 +2214,28 @@ async function moveToFolder(target: string, uids: number[]): Promise<void> {
   }
 }
 
-function wrapHtml(html: string, showImages: boolean): string {
+function wrapHtml(html: string, showImages: boolean, darkPaper = false): string {
   const imgSrc = showImages ? "data: http: https:" : "data:";
+  const bg = darkPaper ? "#1e2028" : "#ffffff";
+  const fg = darkPaper ? "#e5e7eb" : "#1f2430";
+  const link = darkPaper ? "#9fa6ff" : "#2f6fd8";
+  const scheme = darkPaper ? "dark" : "light";
   return [
     "<!doctype html><html><head><meta charset=\"utf-8\">",
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src ",
     imgSrc,
     ";\">",
     "<style>",
+    `html, body { color-scheme: ${scheme}; background: ${bg}; color: ${fg}; }`,
     "body { font-family: \"Segoe UI\", system-ui, sans-serif; font-size: 14px;",
-    "color: #1f2430; margin: 12px; word-break: break-word; }",
-    "img { max-width: 100%; }",
+    "line-height: 1.55; margin: 16px 20px; overflow-wrap: break-word; }",
+    "img { max-width: 100%; height: auto; }",
     "table { max-width: 100%; border-collapse: collapse; }",
-    "td { padding: 2px 4px; }",
-    "a { color: #2f6fd8; cursor: pointer; }",
+    "td, th { padding: 4px 6px; overflow-wrap: normal; word-break: normal; vertical-align: top; }",
+    `a { color: ${link}; cursor: pointer; }`,
     "a:hover { text-decoration: underline; }",
     "details.quote { margin-top: 14px; }",
-    "details.quote > summary { cursor: pointer; color: #2f6fd8; font-size: 13px; padding: 6px 0; }",
+    `details.quote > summary { cursor: pointer; color: ${link}; font-size: 13px; padding: 6px 0; }`,
     "details.quote[open] > summary { margin-bottom: 6px; }",
     "</style></head><body>",
     html,
@@ -2222,6 +2283,20 @@ function installBodyLinkHandler(): void {
     openLink(link);
   };
 
+  const fitReaderFrame = (): void => {
+    if (!document.body.classList.contains("reader-window")) {
+      frame.style.height = "";
+      return;
+    }
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    const h = Math.max(
+      180,
+      doc.documentElement?.scrollHeight ?? 0,
+      doc.body?.scrollHeight ?? 0,
+    );
+    frame.style.height = `${h + 4}px`;
+  };
   frame.addEventListener("load", () => {
     const doc = frame.contentDocument;
     if (!doc) return;
@@ -2233,7 +2308,16 @@ function installBodyLinkHandler(): void {
       },
       true,
     );
+    doc.querySelectorAll("details").forEach((d) => {
+      d.addEventListener("toggle", () => window.requestAnimationFrame(fitReaderFrame));
+    });
+    doc.querySelectorAll("img").forEach((img) => {
+      if (!img.complete) img.addEventListener("load", fitReaderFrame, { once: true });
+    });
+    fitReaderFrame();
+    window.setTimeout(fitReaderFrame, 120);
   });
+  window.addEventListener("resize", fitReaderFrame);
 }
 
 /** TASK-016: ключ папки — "ящик::имя" (см. accounts.rs::folder_key). */
@@ -2281,7 +2365,7 @@ const FOLDER_ALIASES: Record<string, string> = {
   receipts: "Чеки",
   social: "Социальные сети",
   tomyself: "Письма себе",
-  important: "Важное",
+  important: "Со звездой",
   starred: "Помеченные",
   "all mail": "Вся почта",
   notes: "Заметки",
@@ -2379,11 +2463,17 @@ function updateListHeader(): void {
   const label = folderDisplay(rawName) || "Входящие";
   if (listFolderTitle) listFolderTitle.textContent = label;
   if (listFolderSub) {
-    const total = totalsByFolder.get(currentFolder) ?? folderTotals.total ?? currentMessages.length;
+    const serverTotal = totalsByFolder.get(currentFolder) ?? folderTotals.total ?? 0;
+    const cachedCount = currentMessages.length;
     const unread = unreadByFolder.get(currentFolder) ?? 0;
     const parts: string[] = [];
-    if (total > 0) parts.push(String(total));
-    if (unread > 0) parts.push(`${unread} новых`);
+    if (cachedCount === 0 && serverTotal > 0) {
+      parts.push(`${serverTotal} на сервере · 0 загружено`);
+    } else {
+      const shown = serverTotal > 0 ? serverTotal : cachedCount;
+      if (shown > 0) parts.push(String(shown));
+      if (unread > 0) parts.push(`${unread} новых`);
+    }
     listFolderSub.textContent = parts.join(" · ");
   }
 }
@@ -2412,6 +2502,7 @@ async function refreshUnread(): Promise<void> {
       totalsByFolder.set(r.folder, r.total);
     }
     renderFolders(lastFolders);
+    updateListHeader();
   } catch {
     /* кэш счётчиков недоступен */
   }
@@ -2444,9 +2535,12 @@ function restartAccountTimers(): void {
 async function autoCheckAccount(id: string): Promise<void> {
   try {
     const res = await invoke<SyncPayload>("sync_inbox", { accountId: id });
-    if (id === activeAccountId) {
-      await refreshMail();
-      if (statusMail) statusMail.textContent = `${res.total} ${pluralPisma(res.total)} в папке`;
+    const inboxKey = folderKeyOf(id, "INBOX");
+    totalsByFolder.set(inboxKey, res.total);
+    if (currentFolder === inboxKey) {
+      folderTotals = { total: res.total, fetched: res.fetched };
+      await refreshMail(inboxKey);
+      if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
     }
     await refreshUnread();
   } catch (err) {
@@ -2566,10 +2660,14 @@ async function activateAccount(id: string): Promise<void> {
   activeAccountId = id;
   expandedAccounts.add(id);
   saveExpandedAccounts();
-  currentFolder = folderKeyOf(id, "INBOX");
+  const targetFolder = folderKeyOf(id, "INBOX");
+  currentFolder = targetFolder;
+  folderTotals = { total: 0, fetched: 0 };
   currentMessages = [];
+  analyses = new Map();
   currentBody = null;
-  currentMessage = null;
+  clearReadingPane();
+  updateListHeader();
   renderMessages();
   // TASK-031: дерево переключаем сразу по кэшу — иначе кажется, что клик не сработал,
   // пока идёт синхронизация ящика.
@@ -2583,10 +2681,14 @@ async function activateAccount(id: string): Promise<void> {
   if (statusMail) statusMail.textContent = "почта: переключаю ящик…";
   try {
     const res = await invoke<SyncPayload>("sync_inbox", { accountId: id });
-    if (statusMail) statusMail.textContent = `${res.total} ${pluralPisma(res.total)} в папке`;
-    await refreshMail();
+    if (currentFolder !== targetFolder) return;
+    folderTotals = { total: res.total, fetched: res.fetched };
+    totalsByFolder.set(targetFolder, res.total);
+    if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
+    await refreshMail(targetFolder);
     void refreshUnreadFromServer();
   } catch (err) {
+    if (currentFolder !== targetFolder) return;
     showToast(`Не удалось открыть ящик: ${String(err)}`);
     // ящик мог исчезнуть из настроек — перечитаем список, чтобы панель не врала
     try {
@@ -2598,7 +2700,7 @@ async function activateAccount(id: string): Promise<void> {
     } catch {
       /* оставим как есть */
     }
-    await refreshMail();
+    await refreshMail(currentFolder);
   }
 }
 
@@ -2611,6 +2713,11 @@ async function selectFolder(name: string): Promise<void> {
     renderFolders(lastFolders);
   }
   currentFolder = name;
+  folderTotals = { total: 0, fetched: 0 };
+  currentMessages = [];
+  analyses = new Map();
+  currentBody = null;
+  clearReadingPane();
   searchQuery = "";
   clearMulti();
   if (searchBox) searchBox.value = "";
@@ -2624,20 +2731,35 @@ async function selectFolder(name: string): Promise<void> {
   if (statusMail) statusMail.textContent = `почта: папка «${label}», загрузка…`;
   scheduleSkeleton();
 
-  // 1) TASK-019: сразу показываем локальный кэш — без ожидания сервера.
+  // 1) TASK-019: сразу показываем локальный кэш — напрямую, без глобального буфера get_messages().
   try {
     const cached = await invoke<FolderCache>("load_folder", { folder: name });
     if (currentFolder !== name) return;
     folderTotals = { total: cached.total, fetched: cached.messages.length };
+    if (cached.total > 0 || cached.messages.length > 0) {
+      totalsByFolder.set(name, cached.total);
+    }
     if (cached.messages.length > 0) {
-      await refreshMail();
-      if (statusMail) {
-        statusMail.textContent = `почта: папка «${label}», писем ${cached.total} (кэш)`;
-      }
+      unreadByFolder.set(name, cached.unseen);
+    }
+    currentMessages = cached.messages;
+    try {
+      const entries = await invoke<AnalysisEntry[]>("get_analyses", { folder: name });
+      if (currentFolder !== name) return;
+      analyses = new Map(entries.map((e) => [e.uid, e.analysis]));
+    } catch {
+      analyses = new Map();
+    }
+    clearSkeleton();
+    updateListHeader();
+    renderMessages();
+    if (cached.messages.length > 0 && statusMail) {
+      statusMail.textContent = `почта: папка «${label}», писем ${cached.total} (кэш)`;
     }
   } catch {
     /* кэша этой папки ещё нет — ждём сервер */
     clearSkeleton();
+    renderMessages();
   }
 
   // 2) Тихо обновляем с сервера.
@@ -2645,8 +2767,9 @@ async function selectFolder(name: string): Promise<void> {
     const res = await invoke<SyncPayload>("sync_folder", { folder: name });
     if (currentFolder !== name) return;
     folderTotals = { total: res.total, fetched: res.fetched };
+    totalsByFolder.set(name, res.total);
     if (statusMail) statusMail.textContent = `почта: папка «${label}», писем ${res.total}`;
-    await refreshMail();
+    await refreshMail(name);
     void refreshUnreadFromServer();
   } catch (err) {
     if (currentFolder !== name) return;
@@ -2688,6 +2811,16 @@ function renderComposeAttachments(): void {
     chip.append(nameEl, sizeEl, rm);
     composeAttachList.appendChild(chip);
   });
+  if (composeAttachments.length > 0) {
+    const totalBytes = composeAttachments.reduce((acc, a) => acc + a.size, 0);
+    const summary = document.createElement("span");
+    const big = totalBytes >= 15 * 1024 * 1024;
+    summary.className = `attach-summary${big ? " warn" : ""}`;
+    summary.textContent = big
+      ? `Всего: ${formatBytesCompact(totalBytes)} — большой объём, часть серверов ограничивает 15–25 МБ`
+      : `Всего: ${formatBytesCompact(totalBytes)}`;
+    composeAttachList.appendChild(summary);
+  }
 }
 
 function readBase64(file: File): Promise<string> {
@@ -2919,7 +3052,68 @@ function fillSignatureSelect(selected: string | null): void {
     o.textContent = "Подпись ящика";
     composeSignature.appendChild(o);
   }
-  composeSignature.value = sig && selected ? "account" : "";
+  const extra = (settingsData?.signatures ?? []).filter((s) => s.name.trim() && s.text.trim());
+  for (const s of extra) {
+    const o = document.createElement("option");
+    o.value = s.name;
+    o.textContent = s.name;
+    composeSignature.appendChild(o);
+  }
+  const hasSelected = selected && Array.from(composeSignature.options).some((o) => o.value === selected);
+  composeSignature.value = hasSelected ? selected : sig && selected ? "account" : "";
+}
+
+function fillComposeFromSelect(): void {
+  const wrap = document.getElementById("compose-from-wrap");
+  const sel = document.getElementById("compose-from") as HTMLSelectElement | null;
+  if (!wrap || !sel) return;
+  sel.innerHTML = "";
+  for (const a of accounts) {
+    const o = document.createElement("option");
+    o.value = a.id;
+    o.textContent = a.email;
+    sel.appendChild(o);
+  }
+  if (activeAccountId && accounts.some((a) => a.id === activeAccountId)) {
+    sel.value = activeAccountId;
+  } else if (accounts[0]) {
+    activeAccountId = accounts[0].id;
+    sel.value = accounts[0].id;
+  }
+  wrap.classList.toggle("hidden", accounts.length <= 1);
+}
+
+function parseDraftAttachments(raw: string | null | undefined): typeof composeAttachments {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw) as unknown;
+    if (!Array.isArray(arr)) return [];
+    const out: typeof composeAttachments = [];
+    for (const item of arr) {
+      if (!item || typeof item !== "object") continue;
+      const o = item as Record<string, unknown>;
+      if (typeof o.name !== "string" || typeof o.dataB64 !== "string") continue;
+      const mime = typeof o.mime === "string" && o.mime ? o.mime : "application/octet-stream";
+      const approxSize = Math.max(0, Math.floor((o.dataB64.length * 3) / 4));
+      out.push({ name: o.name, mime, dataB64: o.dataB64, size: approxSize });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+let composeInitialSnapshot = "";
+
+function composeSnapshot(): string {
+  return JSON.stringify([
+    normalizeRecipients(composeTo?.value ?? ""),
+    normalizeRecipients(composeCc?.value ?? ""),
+    normalizeRecipients(composeBcc?.value ?? ""),
+    composeSubject?.value.trim() ?? "",
+    composeText().trim(),
+    composeAttachments.map((a) => a.name),
+  ]);
 }
 
 /** Экранирование текста в HTML (TASK-042). */
@@ -3020,22 +3214,37 @@ function openCompose(prefill?: {
   currentDraftId = editingDraft?.id ?? newDraftId();
   lastDraftPayload = "";
   if (composeSaved) composeSaved.textContent = "";
-  if (composeTitle) composeTitle.textContent = prefill?.title ?? "Новое письмо";
-  if (composeTo) composeTo.value = prefill?.to ?? "";
-  if (composeCc) composeCc.value = prefill?.cc ?? "";
-  if (composeBcc) composeBcc.value = prefill?.bcc ?? "";
-  setComposeExtraRow("cc", Boolean(prefill?.cc?.trim()));
-  setComposeExtraRow("bcc", Boolean(prefill?.bcc?.trim()));
-  if (composeSubject) composeSubject.value = prefill?.subject ?? "";
+  const winTitle = prefill?.title ?? "Новое письмо";
+  if (composeTitle) composeTitle.textContent = winTitle;
+  const barName = document.querySelector<HTMLElement>("#titlebar .appname");
+  if (barName && document.body.classList.contains("compose-window")) {
+    const t = `POS Mail — ${winTitle}`;
+    barName.textContent = t;
+    barName.title = t;
+    document.title = t;
+  }
+  const initCc = prefill?.cc ?? prefill?.draft?.cc_addr ?? "";
+  const initBcc = prefill?.bcc ?? prefill?.draft?.bcc_addr ?? "";
+  if (composeTo) composeTo.value = prefill?.to ?? prefill?.draft?.to_addr ?? "";
+  if (composeCc) composeCc.value = initCc;
+  if (composeBcc) composeBcc.value = initBcc;
+  setComposeExtraRow("cc", Boolean(initCc.trim()));
+  setComposeExtraRow("bcc", Boolean(initBcc.trim()));
+  if (composeSubject) composeSubject.value = prefill?.subject ?? prefill?.draft?.subject ?? "";
   if (prefill?.bodyHtml) setComposeHtml(prefill.bodyHtml);
   else if ((prefill?.body ?? "").includes("<")) setComposeHtml(prefill?.body ?? "");
   else setComposeText(prefill?.body ?? "");
   activeSignatureBlock = "";
+  fillComposeFromSelect();
   const sig = prefill?.draft ? null : defaultSignature();
   fillSignatureSelect(sig ? "account" : null);
   if (!prefill?.draft && !prefill?.bodyHtml) applySignature(sig ? "account" : null);
-  composeAttachments = [];
+  composeAttachments = prefill?.draft ? parseDraftAttachments(prefill.draft.attachments) : [];
   renderComposeAttachments();
+  document.getElementById("compose-discard-confirm")?.classList.add("hidden");
+  document.getElementById("compose-link-bar")?.classList.add("hidden");
+  composeInitialSnapshot = composeSnapshot();
+  renderRecipientChips();
   composeOverlay?.classList.remove("hidden");
   composeTo?.focus();
   startDraftAutosave();
@@ -3057,10 +3266,12 @@ function stopDraftAutosave(): void {
 /** Сохраняет письмо в папку черновиков (локально + IMAP APPEND). */
 async function saveDraftNow(silent: boolean): Promise<void> {
   const to = normalizeRecipients(composeTo?.value ?? "");
+  const cc = normalizeRecipients(composeCc?.value ?? "");
+  const bcc = normalizeRecipients(composeBcc?.value ?? "");
   const subject = composeSubject?.value.trim() ?? "";
   const body = composeHtml();
-  if (!to && !subject && !composeText().trim()) return;
-  const payload = JSON.stringify([to, subject, body, composeAttachments.map((a) => a.name)]);
+  if (!to && !cc && !bcc && !subject && !composeText().trim() && composeAttachments.length === 0) return;
+  const payload = JSON.stringify([to, cc, bcc, subject, body, composeAttachments.map((a) => a.name)]);
   if (payload === lastDraftPayload) {
     if (!silent) showToast("Черновик уже сохранён");
     return;
@@ -3071,9 +3282,11 @@ async function saveDraftNow(silent: boolean): Promise<void> {
       draft: {
         id: editingDraft?.id ?? currentDraftId,
         to,
+        cc,
+        bcc,
         subject,
         body,
-        files: composeAttachments.map((a) => ({ name: a.name, mime: a.mime, dataB64: a.dataB64, size: a.size })),
+        files: composeAttachments.map((a) => ({ name: a.name, mime: a.mime, dataB64: a.dataB64 })),
       },
     });
     editingDraft = rec;
@@ -3100,12 +3313,14 @@ function normalizeRecipients(value: string): string {
 }
 
 function closeCompose(saveDraft = true): void {
-  if (saveDraft) void saveDraftNow(true);
   stopDraftAutosave();
   if (document.body.classList.contains("compose-window")) {
+    // В отдельном окне onCloseRequested сам досохраняет черновик и шлёт mail-changed.
+    if (!saveDraft) skipComposeCloseSave = true;
     void getCurrentWindow().close();
     return;
   }
+  if (saveDraft) void saveDraftNow(true);
   composeOverlay?.classList.add("hidden");
 }
 
@@ -3119,6 +3334,7 @@ type PendingPayload = {
   html: string;
   files: { name: string; mime: string; dataB64: string; size: number }[];
   draftId: string | null;
+  reply?: { folder: string; uid: number; subject: string; from: string };
 };
 
 let pendingSend: { payload: PendingPayload; timer: number } | null = null;
@@ -3193,6 +3409,7 @@ async function doSend(p: PendingPayload): Promise<void> {
       bcc: p.bcc,
       subject: p.subject,
       bodyHtml: p.html,
+      reply: p.reply,
     });
     composeAttachments = p.files;
     renderComposeAttachments();
@@ -3220,6 +3437,7 @@ function cancelSend(): void {
     bcc: p.bcc,
     subject: p.subject,
     bodyHtml: p.html,
+    reply: p.reply,
   });
   composeAttachments = p.files;
   renderComposeAttachments();
@@ -3249,9 +3467,15 @@ async function sendCompose(): Promise<void> {
     html,
     files: composeAttachments.map((a) => ({ name: a.name, mime: a.mime, dataB64: a.dataB64, size: a.size })),
     draftId: editingDraft?.id ?? null,
+    reply: composeReplyCtx ?? undefined,
   };
   if (document.body.classList.contains("compose-window")) {
-    await emitTo("main", "compose-send", payload);
+    try {
+      await emitTo("main", "compose-send", payload);
+    } catch (err) {
+      showToast(`Не удалось передать письмо главному окну: ${String(err)}`);
+      return;
+    }
     editingDraft = null;
     lastDraftPayload = "";
     if (composeTo) composeTo.value = "";
@@ -3298,12 +3522,55 @@ function initComposeFormatting(): void {
       document.execCommand(cmd, false);
     });
   });
+  const linkBar = document.getElementById("compose-link-bar");
+  const linkInput = document.getElementById("compose-link-url") as HTMLInputElement | null;
+  let savedLinkRange: Range | null = null;
+  const closeLinkBar = (): void => {
+    linkBar?.classList.add("hidden");
+    savedLinkRange = null;
+  };
+  const applyLink = (): void => {
+    const raw = (linkInput?.value ?? "").trim();
+    if (!raw || raw === "https://") {
+      closeLinkBar();
+      return;
+    }
+    const url = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+    composeBody?.focus();
+    if (savedLinkRange) {
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(savedLinkRange);
+    }
+    document.execCommand("createLink", false, url);
+    closeLinkBar();
+  };
   document.getElementById("compose-link")?.addEventListener("mousedown", (e) => e.preventDefault());
   document.getElementById("compose-link")?.addEventListener("click", () => {
-    const url = window.prompt("Адрес ссылки", "https://");
-    if (!url) return;
-    composeBody?.focus();
-    document.execCommand("createLink", false, url);
+    if (!linkBar || !linkInput) return;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && composeBody?.contains(sel.anchorNode)) {
+      savedLinkRange = sel.getRangeAt(0).cloneRange();
+    } else {
+      savedLinkRange = null;
+    }
+    linkInput.value = "https://";
+    linkBar.classList.remove("hidden");
+    linkInput.focus();
+    linkInput.select();
+  });
+  document.getElementById("compose-link-apply")?.addEventListener("click", applyLink);
+  document.getElementById("compose-link-cancel")?.addEventListener("click", closeLinkBar);
+  linkInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      applyLink();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeLinkBar();
+      composeBody?.focus();
+    }
   });
   (["cc", "bcc"] as const).forEach((kind) => {
     const btn = document.getElementById(`compose-tgl-${kind}`);
@@ -3315,6 +3582,7 @@ function initComposeFormatting(): void {
     });
   });
   composeBody?.addEventListener("paste", (e) => {
+    if (e.defaultPrevented) return;
     e.preventDefault();
     const text = e.clipboardData?.getData("text/plain") ?? "";
     document.execCommand("insertText", false, text);
@@ -3327,7 +3595,7 @@ async function requestDraftReply(): Promise<void> {
   if (!m) return;
   if (draftBtn) {
     draftBtn.disabled = true;
-    draftBtn.textContent = "✍ Сорока пишет…";
+    draftBtn.textContent = "Готовлю черновик…";
   }
   try {
     const text = await invoke<string>("draft_reply", {
@@ -3760,7 +4028,7 @@ async function improveComposeText(): Promise<void> {
   const btn = document.getElementById("compose-improve") as HTMLButtonElement | null;
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "✨ Улучшаю…";
+    btn.textContent = "Улучшаю…";
   }
   try {
     const better = await invoke<string>("improve_text", { text: composeText() });
@@ -3771,7 +4039,7 @@ async function improveComposeText(): Promise<void> {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "✨ Улучшить";
+      btn.textContent = "Улучшить";
     }
   }
 }
@@ -3895,8 +4163,8 @@ function renderFolders(folders: FolderInfo[]): void {
     head.className = isActive ? "acct-head active" : "acct-head";
     head.title = isActive ? "" : `Открыть ящик ${a.email}`;
     const caret = document.createElement("span");
-    caret.className = "caret";
-    caret.textContent = expanded ? "▼" : "▶";
+    caret.className = expanded ? "caret ui-chevron open" : "caret ui-chevron";
+    caret.innerHTML = CHEVRON_SVG;
     caret.title = expanded ? "Свернуть ящик" : "Раскрыть ящик";
     caret.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -4000,13 +4268,14 @@ function renderFolders(folders: FolderInfo[]): void {
         fli.className = "folder";
         fli.classList.toggle("selected", selected);
         fli.classList.toggle("unread", unreadIn > 0);
-        fli.title = item.rel;
+        fli.title = totalIn > 0 ? `${item.rel} · ${pluralPisma(totalIn)}` : item.rel;
         fli.dataset.folder = item.full;
         fli.style.paddingLeft = `${10 + depth * 14}px`;
         if (kids.length > 0) {
+          const isFolderOpen = !collapsedFolders.has(item.rel);
           const caret = document.createElement("span");
-          caret.className = "folder-caret";
-          caret.textContent = collapsedFolders.has(item.rel) ? "▶" : "▼";
+          caret.className = isFolderOpen ? "folder-caret ui-chevron open" : "folder-caret ui-chevron";
+          caret.innerHTML = CHEVRON_SVG;
           caret.addEventListener("click", (e) => {
             e.stopPropagation();
             if (collapsedFolders.has(item.rel)) collapsedFolders.delete(item.rel);
@@ -4034,14 +4303,13 @@ function renderFolders(folders: FolderInfo[]): void {
         cnt.className = "cnt";
         const tot = document.createElement("span");
         tot.className = "tot";
-        // TASK-055: «0 / 0» у пустых папок — визуальный шум.
-        if (unreadIn > 0 || totalIn > 0) {
+        // TASK-114: показываем только счётчик непрочитанных без дубля «/ 345».
+        if (unreadIn > 0) {
           cnt.textContent = String(unreadIn);
-          tot.textContent = `/ ${totalIn}`;
         } else {
           cnt.style.display = "none";
-          tot.style.display = "none";
         }
+        tot.style.display = "none";
         fli.append(cnt, tot);
         fli.addEventListener("click", () => void selectFolder(item.full));
         ul.appendChild(fli);
@@ -4198,6 +4466,9 @@ function initLayout(): void {
   };
 
   const applyAll = (): void => {
+    if (LAYOUT_PANEL_LIST.every((p) => state.collapsed[p])) {
+      state.collapsed.reading = false;
+    }
     state.rows.forEach((row, ri) => {
       const r = rowElAt(ri);
       if (!r) return;
@@ -4712,7 +4983,15 @@ function initLayout(): void {
     ];
     pairs.forEach(([id, pid]) => {
       document.getElementById(id)?.addEventListener("click", () => {
-        state.collapsed[pid] = !state.collapsed[pid];
+        const nextCollapsed = !state.collapsed[pid];
+        if (nextCollapsed) {
+          const openCount = LAYOUT_PANEL_LIST.filter((p) => !state.collapsed[p]).length;
+          if (openCount <= 1) {
+            showToast("Хотя бы одна панель должна оставаться открытой");
+            return;
+          }
+        }
+        state.collapsed[pid] = nextCollapsed;
         applyAll();
         save();
       });
@@ -4848,11 +5127,8 @@ function visibleMessages(): MessageHeader[] {
   else if (listFilter === "flagged") items = items.filter((m) => m.flagged);
   else if (listFilter === "attachments") items = items.filter((m) => Boolean(m.has_attachments));
   if (!searchQuery) return items;
-  return items.filter(
-    (m) =>
-      m.subject.toLowerCase().includes(searchQuery) ||
-      m.from.toLowerCase().includes(searchQuery),
-  );
+  const parsed = parseSearchQuery(searchQuery);
+  return items.filter((m) => matchesParsedSearch(m, parsed));
 }
 
 /* ===== TASK-018: сортировка и группировка ===== */
@@ -5190,16 +5466,20 @@ function messageRow(
     const bs = document.createElement("span");
     paintBadge(bs, badge);
     l1.append(bs);
+    l1.classList.add("has-cat");
+    l1.style.setProperty("--cat-dot", categoryColor(badge.color));
   }
   const subj = document.createElement("span");
   subj.className = "subject";
   fillHighlighted(subj, m.subject, searchQuery);
   l1.append(subj);
-  if (ai?.importance === "высокая") {
-    const star = document.createElement("span");
-    star.className = "star";
-    star.textContent = "★";
-    l1.append(star);
+  // TASK-115: не дублируем звезду рядом с .flag-btn; в режиме дат показываем компактный «!».
+  if (ai?.importance === "высокая" && sortState.group !== "category") {
+    const imp = document.createElement("span");
+    imp.className = "ai-imp-mark";
+    imp.textContent = "!";
+    imp.title = "ИИ: высокая важность";
+    l1.append(imp);
   }
   const info = opts?.thread;
   if (info && info.count > 1) {
@@ -5252,15 +5532,42 @@ function messageRow(
   fromEl.className = "meta";
   const fromText = document.createElement("span");
   fromText.className = "from";
-  fillHighlighted(fromText, m.from, searchQuery);
+  fromText.title = m.from;
+  let fromAddr: HTMLSpanElement | null = null;
+  if (searchQuery.trim()) {
+    fromText.classList.add("full-raw");
+    fillHighlighted(fromText, m.from, searchQuery);
+  } else {
+    const rawStr = m.from.trim();
+    const lt = rawStr.lastIndexOf("<");
+    const gt = rawStr.lastIndexOf(">");
+    let rawName = "";
+    let rawAddr = "";
+    if (lt !== -1 && gt > lt) {
+      rawAddr = rawStr.slice(lt + 1, gt).trim();
+      rawName = rawStr.slice(0, lt).trim().replace(/^["'\s]+|["'\s]+$/g, "").replace(/\s{2,}/g, " ");
+      if ((rawName.match(/"/g) || []).length === 1) {
+        rawName = rawName.replace(/"/g, "").replace(/\s{2,}/g, " ").trim();
+      }
+    }
+    const displayFrom = rawName || rawAddr || rawStr;
+    fromText.textContent = displayFrom;
+    if (rawAddr && rawAddr.toLowerCase() !== displayFrom.toLowerCase()) {
+      fromAddr = document.createElement("span");
+      fromAddr.className = "from-addr";
+      fromAddr.textContent = `<${rawAddr}>`;
+      fromAddr.title = rawAddr;
+    }
+  }
   fromEl.append(fromText);
+  if (fromAddr) fromEl.append(fromAddr);
 
   li.append(l1, fromEl);
   li.prepend(flag);
   if (ai && ai.summary) {
     const aiLine = document.createElement("div");
     aiLine.className = "m-ai";
-    aiLine.textContent = `✦ ${ai.summary}`;
+    aiLine.textContent = ai.summary;
     li.append(aiLine);
   }
   if (!opts?.plain) {
@@ -5315,6 +5622,23 @@ function messageRow(
       } else {
         openMessageWindow(m);
       }
+    }
+  });
+  li.addEventListener("mousedown", (e) => {
+    if (e.button === 1) e.preventDefault();
+  });
+  li.addEventListener("auxclick", (e) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    if (opts?.open) {
+      opts.open();
+      return;
+    }
+    selectMessage(m);
+    if (isDraftsFolder(splitFolderKey(currentFolder).name)) {
+      void openDraftIfAny(m);
+    } else {
+      openMessageWindow(m);
     }
   });
   li.addEventListener("contextmenu", (e) => {
@@ -5459,13 +5783,22 @@ async function runGlobalSearch(): Promise<void> {
     renderMessages();
     return;
   }
+  const parsed = parseSearchQuery(searchQuery);
+  const ftsQuery = [parsed.text, ...parsed.from].filter(Boolean).join(" ");
+  if (!ftsQuery) {
+    globalHits = [];
+    renderMessages();
+    return;
+  }
   try {
     const hits = await invoke<SearchHitDto[]>("search_messages", {
       prefix: searchScope === "accounts" ? "" : `${activeAccountId}::`,
       folder: null,
-      query: searchQuery,
+      query: ftsQuery,
     });
-    globalHits = hits.map((h) => ({ folder: h.folder, hit: h }));
+    globalHits = hits
+      .filter((h) => matchesParsedSearch(h, parsed))
+      .map((h) => ({ folder: h.folder, hit: h }));
   } catch (err) {
     globalHits = [];
     showToast(`Поиск не получился: ${String(err)}`);
@@ -5491,14 +5824,20 @@ async function runBodySearch(): Promise<void> {
     renderMessages();
     return;
   }
+  const parsed = parseSearchQuery(q);
+  const ftsQuery = [parsed.text, ...parsed.from].filter(Boolean).join(" ");
+  if (!ftsQuery) {
+    bodyHits = [];
+    return;
+  }
   try {
     const hits = await invoke<SearchHitDto[]>("search_messages", {
       prefix: `${activeAccountId}::`,
       folder,
-      query: q,
+      query: ftsQuery,
     });
     if (q !== searchQuery || folder !== currentFolder) return;
-    bodyHits = hits.filter((h) => h.in_body);
+    bodyHits = hits.filter((h) => h.in_body && matchesParsedSearch(h, parsed));
   } catch {
     bodyHits = [];
   }
@@ -5543,8 +5882,8 @@ function renderGlobalHits(): void {
   messagesList.innerHTML = "";
   messagesEmpty.textContent =
     searchScope === "accounts"
-      ? "Сорока ничего не нашла во всех ящиках"
-      : "Сорока ничего не нашла во всех папках";
+      ? "Ничего не найдено во всех ящиках"
+      : "Ничего не найдено во всех папках";
   messagesEmpty.classList.toggle("hidden", globalHits.length > 0);
   for (const item of globalHits) {
     const m: MessageHeader = {
@@ -5575,14 +5914,14 @@ function renderGlobalHits(): void {
 
 /** Текст пустого списка: distinguishes «пусто» и «сервер не отдал письма» — TASK-034. */
 function emptyListText(): string {
-  if (searchQuery) return "Сорока ничего не нашла";
+  if (searchQuery) return "Ничего не найдено";
   if (listFilter !== "all" && currentMessages.length > 0) {
     return "По выбранному фильтру писем нет";
   }
   if (folderTotals.total > 0 && folderTotals.fetched === 0) {
     return `На сервере ${folderTotals.total} писем, но сервер не отдал их содержимое — нажмите «Обновить» позже`;
   }
-  return "Сорока ещё в полёте — писем нет";
+  return "В папке нет писем";
 }
 
 /** Скелетон списка, пока папка грузится дольше мгновения (TASK-085). */
@@ -5830,11 +6169,41 @@ function renderMessages(): void {
   }
 
   const groups = new Map<string, ThreadUnit[]>();
+  const groupCanon = new Map<string, string>();
   for (const u of units) {
-    const key =
+    const rawKey =
       sortState.group === "date"
         ? dateGroupLabel(messageTime(u.latest))
         : categoryGroupLabel(u.latest);
+    const normKey =
+      sortState.group === "date" ? rawKey : rawKey.trim().toLocaleLowerCase("ru");
+    let key = groupCanon.get(normKey);
+    if (!key) {
+      if (sortState.group === "date" || rawKey === "Важное" || rawKey === "Без разбора") {
+        key = rawKey;
+      } else {
+        const trimmed = rawKey.trim();
+        key = trimmed ? trimmed[0].toLocaleUpperCase("ru") + trimmed.slice(1) : "Без разбора";
+      }
+      groupCanon.set(normKey, key);
+    } else if (
+      sortState.group !== "date" &&
+      key !== "Важное" &&
+      key !== "Без разбора" &&
+      /[A-ZА-ЯЁ].*[A-ZА-ЯЁ]/.test(rawKey) &&
+      !/[A-ZА-ЯЁ].*[A-ZА-ЯЁ]/.test(key)
+    ) {
+      // Предпочитаем вариант с сохранённым регистром аббревиатур (например, «Партнёр 1С»).
+      const trimmed = rawKey.trim();
+      const better = trimmed[0].toLocaleUpperCase("ru") + trimmed.slice(1);
+      const prevBucket = groups.get(key);
+      if (prevBucket) {
+        groups.delete(key);
+        groups.set(better, prevBucket);
+      }
+      groupCanon.set(normKey, better);
+      key = better;
+    }
     const bucket = groups.get(key);
     if (bucket) bucket.push(u);
     else groups.set(key, [u]);
@@ -5857,8 +6226,8 @@ function renderMessages(): void {
       if (badge) grDot.style.background = badge.color;
     }
     const caret = document.createElement("span");
-    caret.className = "gr-caret";
-    caret.textContent = isCollapsed ? "▶" : "▼";
+    caret.className = isCollapsed ? "gr-caret ui-chevron" : "gr-caret ui-chevron open";
+    caret.innerHTML = CHEVRON_SVG;
     const label = document.createElement("span");
     label.className = "gr-title";
     label.textContent = title;
@@ -6109,6 +6478,7 @@ function selectMessage(m: MessageHeader): void {
   document
     .querySelectorAll<HTMLElement>("#messages li")
     .forEach((el) => el.classList.toggle("selected", el.dataset.uid === String(m.uid)));
+  renderConversationStrip(m);
   renderAnalysisCard(analyses.get(m.uid) ?? null);
   void loadBody(m.uid);
 }
@@ -6124,7 +6494,7 @@ function openSettingsWindow(view: string): void {
   try {
     const w = new WebviewWindow(label, {
       url: `index.html?settings=1&view=${encodeURIComponent(view)}`,
-      title: "POS Mail - Настройки",
+      title: "POS Mail — Настройки",
       width: 1000,
       height: 740,
       minWidth: 760,
@@ -6157,6 +6527,37 @@ function openSettingsWindow(view: string): void {
   }
 }
 
+const WIN_MAX_SVG =
+  `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="0.8"/></svg>`;
+const WIN_RESTORE_SVG =
+  `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true"><rect x="2" y="3.6" width="6.2" height="6.2" rx="0.7"/><path d="M4 3.6V2.6a.7.7 0 0 1 .7-.7h4.6a.7.7 0 0 1 .7.7v4.6a.7.7 0 0 1-.7.7H8.2"/></svg>`;
+
+function syncWindowMaxIcon(win: ReturnType<typeof getCurrentWindow>): void {
+  const btn = document.getElementById("win-max");
+  if (!btn) return;
+  const paint = async (): Promise<void> => {
+    const max = await win.isMaximized().catch(() => false);
+    btn.innerHTML = max ? WIN_RESTORE_SVG : WIN_MAX_SVG;
+    const label = max ? "Восстановить" : "Развернуть";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  };
+  void paint();
+  void win.onResized(() => {
+    void paint();
+  });
+}
+
+function readSavedComposeGeom() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMPOSE_GEOM_STORAGE_KEY) ?? "null") as unknown;
+    const geom = sanitizeReaderGeom(raw, COMPOSE_GEOM_MIN.w, COMPOSE_GEOM_MIN.h);
+    return raw ? geom : { ...COMPOSE_GEOM_DEFAULTS };
+  } catch {
+    return { ...COMPOSE_GEOM_DEFAULTS };
+  }
+}
+
 function openComposeWindow(prefill?: {
   title?: string;
   to?: string;
@@ -6175,18 +6576,20 @@ function openComposeWindow(prefill?: {
   } catch {
     /* без предзаполнения */
   }
+  const geom = readSavedComposeGeom();
   try {
     const w = new WebviewWindow(label, {
       url: `index.html?compose=1&key=${encodeURIComponent(key)}`,
-      title: prefill?.title ? `POS Mail - ${prefill.title}` : "POS Mail - письмо",
-      width: 900,
-      height: 760,
-      minWidth: 680,
-      minHeight: 560,
+      title: prefill?.title ? `POS Mail — ${prefill.title}` : "POS Mail — письмо",
+      width: geom.w,
+      height: geom.h,
+      minWidth: COMPOSE_GEOM_MIN.w,
+      minHeight: COMPOSE_GEOM_MIN.h,
       // TASK-109: как и остальные окна — своя шапка и ручки, системная рамка
       // в редакторе тянула содержимое медленно.
       decorations: false,
       resizable: false,
+      shadow: true,
       center: true,
     });
     void w.setFocus();
@@ -6199,7 +6602,7 @@ function initSettingsWindowChrome(): void {
   const win = getCurrentWindow();
   initWindowDrag(win);
   const name = document.querySelector<HTMLElement>("#titlebar .appname");
-  if (name) name.textContent = "POS Mail - Настройки";
+  if (name) name.textContent = "POS Mail — Настройки";
   document.getElementById("win-min")?.addEventListener("click", () => void win.minimize());
   document.getElementById("win-max")?.addEventListener("click", () => void win.toggleMaximize());
   document.getElementById("win-close")?.addEventListener("click", () => void win.close());
@@ -6413,9 +6816,13 @@ async function initSettingsWindow(view: string): Promise<void> {
 function initComposeWindowChrome(): void {
   const win = getCurrentWindow();
   initWindowDrag(win);
-  addResizeHandles(win, 680, 560);
+  addResizeHandles(win, COMPOSE_GEOM_MIN.w, COMPOSE_GEOM_MIN.h);
+  syncWindowMaxIcon(win);
   const name = document.querySelector<HTMLElement>("#titlebar .appname");
-  if (name) name.textContent = "POS Mail — письмо";
+  if (name) {
+    name.textContent = "POS Mail — письмо";
+    name.title = name.textContent;
+  }
   document.getElementById("win-min")?.addEventListener("click", () => void win.minimize());
   document.getElementById("win-max")?.addEventListener("click", () => void win.toggleMaximize());
   document.getElementById("win-close")?.addEventListener("click", () => void win.close());
@@ -6424,6 +6831,36 @@ function initComposeWindowChrome(): void {
     void win.toggleMaximize();
   });
 }
+
+function initComposeGeometry(): void {
+  const win = getCurrentWindow();
+  let timer: number | undefined;
+  const save = async (): Promise<void> => {
+    try {
+      if (await win.isMaximized().catch(() => false)) return;
+      const [size, scale] = await Promise.all([win.innerSize(), win.scaleFactor()]);
+      const geom = physicalToLogicalGeom(
+        size.width,
+        size.height,
+        scale,
+        COMPOSE_GEOM_MIN.w,
+        COMPOSE_GEOM_MIN.h,
+      );
+      localStorage.setItem(COMPOSE_GEOM_STORAGE_KEY, JSON.stringify(geom));
+    } catch {
+      /* размер не сохранился */
+    }
+  };
+  void win.onResized(() => {
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      void save();
+    }, 180);
+  });
+}
+
+let skipComposeCloseSave = false;
 
 async function initComposeWindow(): Promise<void> {
   document.body.classList.add("compose-window");
@@ -6436,6 +6873,10 @@ async function initComposeWindow(): Promise<void> {
   document.getElementById("app")?.classList.add("hidden");
   composeOverlay?.classList.remove("hidden");
   initComposeWindowChrome();
+  initComposeGeometry();
+  window.addEventListener("storage", (e) => {
+    if (e.key === THEME_KEY || e.key === null) applyTheme(currentTheme(), false);
+  });
   try {
     accounts = await invoke<AccountView[]>("get_accounts");
     activeAccountId = accounts[0]?.id ?? "";
@@ -6443,17 +6884,83 @@ async function initComposeWindow(): Promise<void> {
     accounts = [];
   }
   await loadSettings();
+  syncOpaqueClass();
   initComposeFormatting();
   initComposeDrop();
   initAddressSuggest();
   initToastAction();
+  const discardBar = document.getElementById("compose-discard-confirm");
+  const requestCancelClose = (): void => {
+    if (composeSnapshot() === composeInitialSnapshot) {
+      closeCompose(false);
+      return;
+    }
+    discardBar?.classList.remove("hidden");
+  };
+  document.getElementById("compose-discard-save")?.addEventListener("click", () => {
+    discardBar?.classList.add("hidden");
+    void saveDraftNow(false).finally(() => closeCompose(false));
+  });
+  document.getElementById("compose-discard-drop")?.addEventListener("click", () => {
+    discardBar?.classList.add("hidden");
+    closeCompose(false);
+  });
+  document.getElementById("compose-discard-stay")?.addEventListener("click", () => {
+    discardBar?.classList.add("hidden");
+  });
+  document.getElementById("compose-from")?.addEventListener("change", (e) => {
+    const sel = e.target as HTMLSelectElement;
+    activeAccountId = sel.value;
+    const prevSig = composeSignature?.value || null;
+    fillSignatureSelect(prevSig || (defaultSignature() ? "account" : null));
+    applySignature(composeSignature?.value || null);
+  });
   composeSend?.addEventListener("click", () => void sendCompose());
-  composeCancel?.addEventListener("click", () => closeCompose(true));
+  composeCancel?.addEventListener("click", requestCancelClose);
   document.getElementById("compose-x")?.addEventListener("click", () => closeCompose(true));
   composeDraftBtn?.addEventListener("click", () => void saveDraftNow(false));
+  composeSignature?.addEventListener("change", () => {
+    applySignature(composeSignature.value || null);
+  });
   document.getElementById("compose-improve")?.addEventListener("click", () => void improveComposeText());
   initComposeAi();
   composeFiles?.addEventListener("change", () => void onFilesPicked());
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      void sendCompose();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && keyIs(e, "s")) {
+      e.preventDefault();
+      void saveDraftNow(false);
+      return;
+    }
+    if (e.key === "Escape") {
+      const linkBar = document.getElementById("compose-link-bar");
+      if (linkBar && !linkBar.classList.contains("hidden")) {
+        linkBar.classList.add("hidden");
+        composeBody?.focus();
+        return;
+      }
+      if (discardBar && !discardBar.classList.contains("hidden")) {
+        discardBar.classList.add("hidden");
+        return;
+      }
+      const aiConfirm = document.getElementById("compose-ai-confirm");
+      if (aiConfirm && !aiConfirm.classList.contains("hidden")) {
+        pendingAiReply = "";
+        aiConfirm.classList.add("hidden");
+        return;
+      }
+      const suggest = document.getElementById("compose-to-suggest");
+      if (suggest && !suggest.classList.contains("hidden")) {
+        suggest.classList.add("hidden");
+        return;
+      }
+      requestCancelClose();
+    }
+  });
   const key = new URLSearchParams(location.search).get("key") ?? "";
   let prefill: Parameters<typeof openCompose>[0] = {};
   if (key) {
@@ -6470,537 +6977,117 @@ async function initComposeWindow(): Promise<void> {
   openCompose(prefill);
   const win = getCurrentWindow();
   void win.onCloseRequested(async () => {
-    await saveDraftNow(true);
+    stopDraftAutosave();
+    if (!skipComposeCloseSave) {
+      await saveDraftNow(true);
+    }
+    skipComposeCloseSave = false;
     await emitTo("main", "mail-changed");
   });
 }
 
-/** Окно чтения у нас одно: переиспользуем его вместо нового процесса на каждое письмо (TASK-094). */
-let readerWindow: WebviewWindow | null = null;
-
-function openMessageWindow(m: MessageHeader): void {
-  const payload: ReaderPayload = {
-    account: activeAccountId,
-    folder: currentFolder,
-    uid: m.uid,
-    subject: m.subject,
-    from: m.from,
-    date: m.date,
-  };
-  // Окно уже открыто — показываем другое письмо в нём же, не плодя процессы.
-  if (readerWindow) {
-    void readerWindow.unminimize().catch(() => {});
-    void readerWindow.setFocus().catch(() => {});
-    void emitTo("msg-reader", "reader-show", payload).catch(() => {});
-    return;
-  }
-  const url = `index.html?reader=1&d=${encodeURIComponent(JSON.stringify(payload))}`;
-  let rw = 980;
-  let rh = 760;
-  try {
-    const g = JSON.parse(localStorage.getItem("soroka.readerGeom") ?? "null") as
-      | { w: number; h: number }
-      | null;
-    if (g && g.w >= 620 && g.h >= 460) {
-      rw = g.w;
-      rh = g.h;
-    }
-  } catch {
-    /* размер по умолчанию */
-  }
-  try {
-    const w = new WebviewWindow("msg-reader", {
-      url,
-      title: `POS Mail — ${m.subject || "письмо"}`.slice(0, 90),
-      width: rw,
-      height: rh,
-      minWidth: 620,
-      minHeight: 460,
-      // TASK-100: без системной рамки и без системного ресайза — размер меняем сами,
-      // иначе край окна перехватывает захват и тянет медленно.
-      resizable: false,
-      decorations: false,
-      shadow: true,
-    });
-    readerWindow = w;
-    void w.once("tauri://destroyed", () => {
-      readerWindow = null;
-    });
-    w.once("tauri://error", (e) => {
-      readerWindow = null;
-      showToast(`Не удалось открыть окно: ${String(e.payload)}`);
-      openReadingFocus();
-    });
-  } catch (err) {
-    // Окно с таким label могло остаться от прошлой сессии — шлём событие в него.
-    void emitTo("msg-reader", "reader-show", payload).catch(() => {
-      showToast(`Не удалось открыть окно: ${String(err)}`);
-      openReadingFocus();
-    });
-  }
-}
-
-interface ReaderPayload {
-  account: string;
-  folder: string;
-  uid: number;
-  subject: string;
-  from: string;
-  date: string;
-}
-
-interface ReaderActionPayload {
-  kind: "reply" | "reply-all" | "forward";
-  account: string;
-  to: string;
-  subject: string;
-  body: string;
-  folder?: string;
-  uid?: number;
-}
-
-function initReaderWindowChrome(): void {
-  const win = getCurrentWindow();
-  initWindowDrag(win);
-  addResizeHandles(win, 620, 460);
-  document.getElementById("win-min")?.addEventListener("click", () => void win.minimize());
-  document.getElementById("win-max")?.addEventListener("click", () => void win.toggleMaximize());
-  document.getElementById("win-close")?.addEventListener("click", () => void win.close());
-}
-
-let readerList: MessageHeader[] = [];
-let readerIndex = -1;
-let readerFolders: FolderInfo[] = [];
-let readerAccounts: AccountView[] = [];
-
-async function initReaderWindow(): Promise<void> {
-  document.body.classList.add("reader-window", "reading-focus");
-  initReaderWindowChrome();
-  const raw = new URLSearchParams(location.search).get("d");
-  if (!raw) return;
-  let p: ReaderPayload;
-  try {
-    p = JSON.parse(raw) as ReaderPayload;
-  } catch {
-    return;
-  }
-  currentFolder = p.folder;
-  activeAccountId = p.account;
-  imagesBtn?.addEventListener("click", () => {
-    if (currentBody?.html && bodyFrame) {
-      bodyFrame.srcdoc = wrapHtml(currentBody.html, true);
-      imagesBtn.classList.add("hidden");
-    }
-  });
-  try {
-    readerFolders = await invoke<FolderInfo[]>("get_folders");
-  } catch {
-    readerFolders = [];
-  }
-  try {
-    readerAccounts = await invoke<AccountView[]>("get_accounts");
-  } catch {
-    readerAccounts = [];
-  }
-  try {
-    const cache = await invoke<FolderCache>("load_folder", { folder: p.folder });
-    readerList = cache.messages
-      .slice()
-      .sort((a, b) => messageTime(b) - messageTime(a));
-  } catch {
-    readerList = [];
-  }
-  readerIndex = readerList.findIndex((m) => m.uid === p.uid);
-  buildReaderActions();
-  initReaderGeometry();
-  // TASK-094: окно переиспользуется — другое письмо приходит событием.
-  void listen<ReaderPayload>("reader-show", (e) => {
-    const payload = e.payload;
-    if (!payload) return;
-    void (async () => {
-      if (payload.account) activeAccountId = payload.account;
-      if (payload.folder !== currentFolder) {
-        currentFolder = payload.folder;
-        try {
-          const cache = await invoke<FolderCache>("load_folder", { folder: payload.folder });
-          readerList = cache.messages.slice().sort((a, b) => messageTime(b) - messageTime(a));
-        } catch {
-          readerList = [];
+function createReaderWindowDeps(): ReaderWindowDeps {
+  return {
+    getActiveAccountId: () => activeAccountId,
+    setActiveAccountId: (id) => {
+      activeAccountId = id;
+    },
+    getCurrentFolder: () => currentFolder,
+    setCurrentFolder: (folder) => {
+      currentFolder = folder;
+    },
+    getCurrentMessage: () => currentMessage,
+    setCurrentMessage: (m) => {
+      currentMessage = m;
+    },
+    getCurrentBodyHtml: () => currentBody?.html ?? null,
+    getCurrentAttachmentsCount: () => currentBody?.attachments?.length ?? 0,
+    clearRecipientsCache: () => {
+      recipientsCache.clear();
+    },
+    initWindowDrag,
+    addResizeHandles,
+    syncWindowMaxIcon,
+    syncOpaqueClass,
+    loadSettings,
+    applyThemeFromStorage: () => applyTheme(currentTheme(), false),
+    initToastAction,
+    openReadingFocusFallback: () => openReadingFocus(),
+    showToast,
+    messageTime,
+    fullDate,
+    folderDisplay,
+    splitFolderKey,
+    isSpamFolder,
+    extractAddress,
+    prefixedSubject,
+    quotedOriginal,
+    renderSender,
+    ensureRecipients,
+    loadBody,
+    wrapHtml,
+    hideTranslation,
+    translateCurrent,
+    requestAnalysis,
+    clearAnalysisCard: () => renderAnalysisCard(null),
+    loadCachedAnalysis: async (folder, uid) => {
+      try {
+        const entries = await invoke<AnalysisEntry[]>("get_analyses", { folder });
+        const hit = entries.find((x) => x.uid === uid);
+        if (hit && currentMessage?.uid === uid) {
+          analyses.set(uid, hit.analysis);
+          renderAnalysisCard(hit.analysis);
         }
+      } catch {
+        /* кэш разбора недоступен */
       }
-      const known = readerList.find((x) => x.uid === payload.uid);
-      const m: MessageHeader = known ?? {
-        uid: payload.uid,
-        seq: 0,
-        from: payload.from,
-        subject: payload.subject,
-        date: payload.date,
-        seen: true,
-        flagged: false,
-        to: "",
-        cc: "",
-      };
-      await readerShow(m);
-    })();
-  });
-  const initial =
-    readerList.find((m) => m.uid === p.uid) ??
-    ({
-      uid: p.uid,
-      seq: 0,
-      from: p.from,
-      subject: p.subject,
-      date: p.date,
-      seen: true,
-      flagged: false,
-    } as MessageHeader);
-  await readerShow(initial);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      const more = document.getElementById("reader-more");
-      if (more && !more.classList.contains("hidden")) {
-        more.classList.add("hidden");
+    },
+    addCurrentSenderToBook: async () => {
+      if (!currentMessage) return;
+      if (!document.body.classList.contains("reader-window")) {
+        await addCurrentSenderToBook();
         return;
       }
-      void getCurrentWindow().close();
-    }
-    if ((e.altKey || e.ctrlKey) && e.key === "ArrowDown") void readerNav(1);
-    if ((e.altKey || e.ctrlKey) && e.key === "ArrowUp") void readerNav(-1);
-  });
-}
-
-function updateReaderNav(): void {
-  const pos = document.getElementById("reader-pos");
-  const prev = document.getElementById("reader-prev") as HTMLButtonElement | null;
-  const next = document.getElementById("reader-next") as HTMLButtonElement | null;
-  const total = readerList.length;
-  if (pos) {
-    if (total > 0 && readerIndex >= 0) {
-      pos.textContent = `${readerIndex + 1} из ${total}`;
-      pos.classList.remove("hidden");
-    } else {
-      pos.textContent = "";
-      pos.classList.add("hidden");
-    }
-  }
-  if (prev) prev.disabled = total === 0 || readerIndex <= 0;
-  if (next) next.disabled = total === 0 || readerIndex < 0 || readerIndex >= total - 1;
-}
-
-async function readerShow(m: MessageHeader): Promise<void> {
-  currentMessage = m;
-  readerIndex = readerList.findIndex((x) => x.uid === m.uid);
-  renderSender(m.from);
-  if (dSubject) dSubject.textContent = m.subject;
-  if (dDate) dDate.textContent = fullDate(m.date);
-  document.title = `POS Mail — ${m.subject}`;
-  const barName = document.querySelector<HTMLElement>("#titlebar .appname");
-  if (barName) barName.textContent = `POS Mail — ${m.subject}`.slice(0, 80);
-  details?.classList.remove("hidden");
-  messageEmpty?.classList.add("hidden");
-  updateReaderNav();
-  void ensureRecipients(m);
-  await loadBody(m.uid);
-}
-
-async function readerNav(delta: number): Promise<void> {
-  if (readerList.length === 0) return;
-  const next = Math.max(0, Math.min(readerList.length - 1, readerIndex + delta));
-  if (next === readerIndex) return;
-  await readerShow(readerList[next]);
-}
-
-function readerTargetFolder(patterns: string[]): string | null {
-  const prefix = `${activeAccountId}::`;
-  for (const f of readerFolders) {
-    if (!f.name.startsWith(prefix)) continue;
-    const label = folderDisplay(splitFolderKey(f.name).name).toLowerCase();
-    if (patterns.some((p) => label.startsWith(p))) return f.name;
-  }
-  return null;
-}
-
-async function readerMove(kind: "trash" | "spam"): Promise<void> {
-  if (!currentMessage) return;
-  const target =
-    kind === "trash"
-      ? readerTargetFolder(["удал", "корзин", "trash", "deleted"])
-      : readerTargetFolder(["спам", "junk", "spam"]);
-  if (!target) {
-    showToast(kind === "trash" ? "Папка «Удалённые» не найдена" : "Папка «Спам» не найдена");
-    return;
-  }
-  const uid = currentMessage.uid;
-  try {
-    await invoke("move_messages", { folder: currentFolder, uids: [uid], target });
-    showToast(kind === "trash" ? "Письмо в корзине" : "Письмо в спаме");
-    readerList = readerList.filter((m) => m.uid !== uid);
-    if (readerList.length === 0) {
-      await getCurrentWindow().close();
-      return;
-    }
-    await readerShow(readerList[Math.min(readerIndex, readerList.length - 1)]);
-  } catch (err) {
-    showToast(`Не получилось: ${String(err)}`);
-  }
-}
-
-async function readerMarkUnread(): Promise<void> {
-  if (!currentMessage) return;
-  try {
-    await invoke("mark_messages_seen", {
-      folder: currentFolder,
-      uids: [currentMessage.uid],
-      seen: false,
-    });
-    showToast("Помечено непрочитанным");
-  } catch (err) {
-    showToast(`Не получилось: ${String(err)}`);
-  }
-}
-
-/** Сохраняет текущее письмо как .eml в «Загрузки» (TASK-088). */
-async function saveEmlCurrent(): Promise<void> {
-  if (!currentMessage) return;
-  try {
-    const path = await invoke<string>("save_message_eml", {
-      folder: currentFolder,
-      uid: currentMessage.uid,
-      subject: currentMessage.subject,
-    });
-    showToast(`Сохранено: ${path}`);
-  } catch (err) {
-    showToast(`Не удалось сохранить: ${String(err)}`);
-  }
-}
-
-function buildReaderActions(): void {
-  if (document.getElementById("reader-actions")) return;
-  const detailsEl = document.getElementById("message-details");
-  if (!detailsEl) return;
-  const bar = document.createElement("div");
-  bar.id = "reader-actions";
-  bar.className = "reader-actions";
-
-  const svg = (inner: string): string =>
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
-
-  const mk = (
-    label: string,
-    title: string,
-    fn: () => void,
-    opts?: { cls?: string; id?: string; icon?: string },
-  ): HTMLButtonElement => {
-    const b = document.createElement("button");
-    b.type = "button";
-    if (opts?.id) b.id = opts.id;
-    b.title = title;
-    if (opts?.cls) b.className = opts.cls;
-    if (opts?.icon) {
-      b.innerHTML = svg(opts.icon);
-      if (label) {
-        const span = document.createElement("span");
-        span.textContent = label;
-        b.append(span);
+      const email = extractAddress(currentMessage.from);
+      if (!email.includes("@")) {
+        showToast("У отправителя нет адреса");
+        return;
       }
-    } else {
-      b.textContent = label;
-    }
-    b.addEventListener("click", fn);
-    return b;
-  };
-
-  const sep = (): HTMLSpanElement => {
-    const s = document.createElement("span");
-    s.className = "ra-sep";
-    s.setAttribute("aria-hidden", "true");
-    return s;
-  };
-
-  // Навигация по списку писем со счётчиком
-  const navGroup = document.createElement("div");
-  navGroup.className = "ra-group ra-nav-group";
-  const prevBtn = mk("", "Предыдущее письмо (Alt+↑)", () => void readerNav(-1), {
-    id: "reader-prev",
-    cls: "reader-nav",
-    icon: `<path d="m15 18-6-6 6-6"/>`,
-  });
-  const posEl = document.createElement("span");
-  posEl.id = "reader-pos";
-  posEl.className = "ra-pos hidden";
-  const nextBtn = mk("", "Следующее письмо (Alt+↓)", () => void readerNav(1), {
-    id: "reader-next",
-    cls: "reader-nav",
-    icon: `<path d="m9 18 6-6-6-6"/>`,
-  });
-  navGroup.append(prevBtn, posEl, nextBtn);
-
-  // Основные действия ответа
-  const replyGroup = document.createElement("div");
-  replyGroup.className = "ra-group";
-  replyGroup.append(
-    mk("Ответить", "Ответить", () => void readerCompose("reply"), {
-      cls: "primary",
-      icon: `<path d="M9 14 4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 6 6v2"/>`,
-    }),
-    mk("Всем", "Ответить всем", () => void readerComposeAll(), {
-      icon: `<path d="m7 14-5-5 5-5"/><path d="m12 14-5-5 5-5"/><path d="M12 9h5a5 5 0 0 1 5 5v2"/>`,
-    }),
-    mk("Переслать", "Переслать", () => void readerCompose("forward"), {
-      icon: `<path d="m15 14 5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0-6 6v2"/>`,
-    }),
-  );
-
-  // Организация и удаление
-  const manageGroup = document.createElement("div");
-  manageGroup.className = "ra-group";
-  const pick = document.createElement("select");
-  pick.id = "reader-move-select";
-  pick.title = "Перенести в папку";
-  const opt0 = document.createElement("option");
-  opt0.value = "";
-  opt0.textContent = "В папку…";
-  pick.append(opt0);
-  for (const f of readerFolders) {
-    if (!f.name.startsWith(`${activeAccountId}::`) || f.name === currentFolder) continue;
-    const o = document.createElement("option");
-    o.value = f.name;
-    o.textContent = folderDisplay(splitFolderKey(f.name).name);
-    pick.append(o);
-  }
-  pick.addEventListener("change", () => {
-    const target = pick.value;
-    pick.value = "";
-    if (!target || !currentMessage) return;
-    const uid = currentMessage.uid;
-    void invoke("move_messages", { folder: currentFolder, uids: [uid], target })
-      .then(async () => {
-        showToast("Письмо перенесено");
-        readerList = readerList.filter((m) => m.uid !== uid);
-        if (readerList.length === 0) {
-          await getCurrentWindow().close();
+      const rawName = currentMessage.from.replace(/<[^>]*>/g, "").trim();
+      const name = rawName === email ? "" : rawName;
+      try {
+        const existing = await invoke<Contact[]>("get_contacts").catch(() => [] as Contact[]);
+        if (existing.some((c) => c.email.toLowerCase() === email.toLowerCase())) {
+          showToast(`Контакт уже в адресной книге: ${name || email}`);
           return;
         }
-        await readerShow(readerList[Math.min(readerIndex, readerList.length - 1)]);
-      })
-      .catch((err) => showToast(`Не получилось: ${String(err)}`));
-  });
-  manageGroup.append(
-    pick,
-    mk("Непрочитано", "Пометить непрочитанным", () => void readerMarkUnread(), {
-      icon: `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>`,
-    }),
-    mk("Спам", "В спам", () => void readerMove("spam"), {
-      cls: "ra-danger",
-      icon: `<path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="M12 8v4M12 16h.01"/>`,
-    }),
-    mk("В корзину", "Удалить в корзину", () => void readerMove("trash"), {
-      cls: "ra-danger",
-      icon: `<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>`,
-    }),
-  );
-
-  // Правое меню второстепенных действий («⋯»)
-  const rightGroup = document.createElement("div");
-  rightGroup.className = "ra-right";
-  const moreWrap = document.createElement("div");
-  moreWrap.id = "reader-more-wrap";
-  moreWrap.className = "msg-more-wrap";
-  const moreBtn = document.createElement("button");
-  moreBtn.id = "reader-more-btn";
-  moreBtn.type = "button";
-  moreBtn.className = "msg-more-btn ra-more-btn";
-  moreBtn.title = "Ещё действия";
-  moreBtn.setAttribute("aria-haspopup", "menu");
-  moreBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
-  const moreMenu = document.createElement("div");
-  moreMenu.id = "reader-more";
-  moreMenu.className = "msg-more hidden";
-  moreMenu.setAttribute("role", "menu");
-  const printItem = mk("Печать письма", "Печать письма", () => {
-    moreMenu.classList.add("hidden");
-    window.print();
-  });
-  const emlItem = mk("Скачать .eml", "Сохранить письмо как .eml в «Загрузки»", () => {
-    moreMenu.classList.add("hidden");
-    void saveEmlCurrent();
-  });
-  moreMenu.append(printItem, emlItem);
-  moreBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    moreMenu.classList.toggle("hidden");
-  });
-  document.addEventListener("click", (e) => {
-    if (!moreWrap.contains(e.target as Node)) moreMenu.classList.add("hidden");
-  });
-  moreWrap.append(moreBtn, moreMenu);
-  rightGroup.append(moreWrap);
-
-  bar.append(navGroup, sep(), replyGroup, sep(), manageGroup, rightGroup);
-  detailsEl.before(bar);
-  updateReaderNav();
+        await invoke("save_contact", {
+          contact: {
+            id: 0,
+            name,
+            email,
+            organization: "",
+            position: "",
+            phone: "",
+            notes: "Из письма",
+            groups: "",
+          },
+        });
+        showToast(`Контакт добавлен: ${name || email}`);
+      } catch (err) {
+        showToast(`Не удалось сохранить контакт: ${String(err)}`);
+      }
+    },
+    formatFilesCount,
+  };
 }
 
-function initReaderGeometry(): void {
-  const win = getCurrentWindow();
-  const save = async (): Promise<void> => {
-    try {
-      const size = await win.innerSize();
-      localStorage.setItem("soroka.readerGeom", JSON.stringify({ w: size.width, h: size.height }));
-    } catch {
-      /* размер не сохранился */
-    }
-  };
-  void win.onResized(() => void save());
+function openMessageWindow(m: MessageHeader): void {
+  openDetachedMessageWindow(m, createReaderWindowDeps());
 }
 
-async function readerComposeAll(): Promise<void> {
-  if (!currentMessage) return;
-  const self = (readerAccounts.find((a) => a.id === activeAccountId)?.email ?? "").toLowerCase();
-  const list: string[] = [];
-  const push = (addr: string): void => {
-    const e = addr.trim().toLowerCase();
-    if (!e.includes("@") || e === self || list.includes(e)) return;
-    list.push(e);
-  };
-  push(extractAddress(currentMessage.from));
-  try {
-    const [origTo, origCc] = await invoke<[string, string]>("message_recipients", {
-      folder: currentFolder,
-      uid: currentMessage.uid,
-    });
-    for (const a of `${origTo}, ${origCc}`.split(",")) push(a);
-  } catch {
-    /* только отправитель */
-  }
-  const payload: ReaderActionPayload = {
-    kind: "reply-all",
-    account: activeAccountId,
-    folder: currentFolder,
-    uid: currentMessage.uid,
-    to: list.join(", "),
-    subject: prefixedSubject(currentMessage.subject, "Re"),
-    body: quotedOriginal(),
-  };
-  void emitTo("main", "reader-action", payload).finally(() => {
-    void getCurrentWindow().close();
-  });
-}
-
-function readerCompose(kind: "reply" | "forward"): void {
-  if (!currentMessage) return;
-  const payload: ReaderActionPayload = {
-    kind,
-    account: activeAccountId,
-    folder: currentFolder,
-    uid: currentMessage.uid,
-    to: kind === "reply" ? extractAddress(currentMessage.from) : "",
-    subject: prefixedSubject(currentMessage.subject, kind === "reply" ? "Re" : "Fwd"),
-    body: quotedOriginal(),
-  };
-  void emitTo("main", "reader-action", payload).finally(() => {
-    void getCurrentWindow().close();
-  });
+async function initReaderWindow(): Promise<void> {
+  await initDetachedReaderWindow(createReaderWindowDeps());
 }
 
 const readingBackBtn = document.getElementById("reading-back");
@@ -7021,16 +7108,29 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.body.classList.contains("reading-focus")) closeReadingFocus();
 });
 
-async function refreshMail(): Promise<void> {
+let folderReqSeq = 0;
+
+async function refreshMail(folder: string = currentFolder): Promise<void> {
+  const target = folder;
+  const seq = ++folderReqSeq;
   const folders = await invoke<FolderInfo[]>("get_folders");
+  if (target !== currentFolder || seq !== folderReqSeq) return;
   renderFolders(folders);
-  currentMessages = await invoke<MessageHeader[]>("get_messages");
+  const msgs = await invoke<MessageHeader[]>("get_messages", { folder: target || null });
+  if (target !== currentFolder || seq !== folderReqSeq) return;
+  currentMessages = msgs;
   try {
-    const entries = await invoke<AnalysisEntry[]>("get_analyses", { folder: currentFolder });
+    const entries = await invoke<AnalysisEntry[]>("get_analyses", { folder: target });
+    if (target !== currentFolder || seq !== folderReqSeq) return;
     analyses = new Map(entries.map((e) => [e.uid, e.analysis]));
   } catch {
+    if (target !== currentFolder || seq !== folderReqSeq) return;
     analyses = new Map();
   }
+  if (currentMessage && !currentMessages.some((m) => m.uid === currentMessage?.uid)) {
+    clearReadingPane();
+  }
+  updateListHeader();
   renderMessages();
 }
 
@@ -7041,17 +7141,20 @@ async function checkMail(): Promise<void> {
     const res = await invoke<SyncPayload>("sync_inbox", { accountId: activeAccountId || null });
     if (res.offline) {
       if (statusMail) statusMail.textContent = `почта: офлайн, писем ${res.total}`;
-      showToast(`Сорока вернулась ни с чем (${res.error ?? "нет сети"}) — показываю кэш`);
+      showToast(`Нет сети (${res.error ?? "офлайн"}) — показываю кэш`);
     } else {
-      if (statusMail) statusMail.textContent = `${res.total} ${pluralPisma(res.total)} в папке`;
-      showToast(`Сорока на хвосте принесла — ${res.fetched} писем`);
+      if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
+      showToast(`Получено писем: ${res.fetched}`);
     }
-    currentFolder = folderKeyOf(activeAccountId, "INBOX");
-    await refreshMail();
+    const targetFolder = folderKeyOf(activeAccountId, "INBOX");
+    currentFolder = targetFolder;
+    folderTotals = { total: res.total, fetched: res.fetched };
+    totalsByFolder.set(targetFolder, res.total);
+    await refreshMail(targetFolder);
     void refreshUnreadFromServer();
   } catch (err) {
     if (statusMail) statusMail.textContent = "почта: ошибка";
-    showToast(`Сорока вернулась ни с чем: ${String(err)}`);
+    showToast(`Не удалось проверить почту: ${String(err)}`);
   } finally {
     if (mailBtn) mailBtn.disabled = false;
   }
@@ -7107,10 +7210,13 @@ function applyTheme(theme: ThemeName, persist = true): void {
   const btn = document.getElementById("theme-btn");
   if (btn) {
     const next = theme === "dark" ? "light" : "dark";
-    btn.textContent = next === "light" ? "☀" : "🌙";
+    btn.innerHTML = next === "light"
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
     btn.title = next === "light" ? "Светлая тема" : "Тёмная тема";
     btn.setAttribute("aria-label", btn.title);
   }
+  syncRailThemeBtn(theme);
   // Mica/Acrylic и системный заголовок окна — в тон теме
   void invoke("set_window_theme", { dark: theme === "dark" }).catch(() => undefined);
   const lightBtn = document.getElementById("sn-theme-light");
@@ -7311,6 +7417,8 @@ async function openDraftIfAny(m: MessageHeader): Promise<void> {
     openCompose({
       title: "Черновик",
       to: d.to_addr,
+      cc: d.cc_addr ?? "",
+      bcc: d.bcc_addr ?? "",
       subject: d.subject,
       body: d.body,
       draft: d,
@@ -7342,8 +7450,8 @@ function openMsgMenu(x: number, y: number, m: MessageHeader): void {
     add(`В корзину (${n})`, () => void bulkAction("trash"));
     add(`Прочитано (${n})`, () => void bulkAction("seen"));
     add(`Непрочитано (${n})`, () => void bulkAction("unseen"));
-    add(`⚑ Важное (${n})`, () => void bulkAction("flag"));
-    add(`Снять ⚑ (${n})`, () => void bulkAction("unflag"));
+    add(`Важное (${n})`, () => void bulkAction("flag"));
+    add(`Снять флаг (${n})`, () => void bulkAction("unflag"));
     add("Снять выделение", () => clearMulti());
     menu.classList.remove("hidden");
     menu.style.left = `${Math.min(x, window.innerWidth - 240)}px`;
@@ -7621,9 +7729,20 @@ function syncOpaqueClass(): void {
 }
 
 /** Плотный список: одна строка на письмо (TASK-036). */
+function syncDensityBtn(dense: boolean): void {
+  const btn = document.getElementById("density-toggle");
+  if (!btn) return;
+  btn.classList.toggle("active", dense);
+  btn.setAttribute("aria-pressed", String(dense));
+  const label = dense ? "Обычный список" : "Плотный список";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+}
+
 function syncDenseClass(): void {
   const dense = settingsData?.appearance?.dense_list ?? false;
   document.body.classList.toggle("dense-list", dense);
+  syncDensityBtn(dense);
 }
 
 async function applyDensity(value: boolean): Promise<void> {
@@ -7632,6 +7751,7 @@ async function applyDensity(value: boolean): Promise<void> {
     await persistSettings();
   }
   document.body.classList.toggle("dense-list", value);
+  syncDensityBtn(value);
   renderMessages();
 }
 
@@ -7904,6 +8024,7 @@ function modalOpen(): boolean {
     shown(composeOverlay as HTMLElement | null) ||
     shown(document.getElementById("event-overlay")) ||
     shown(document.getElementById("calendar-view")) ||
+    shown(document.getElementById("smart-feed-view")) ||
     shown(document.getElementById("contacts-overlay"))
   );
 }
@@ -8245,13 +8366,31 @@ function contactsOverlay(): HTMLElement | null {
   return document.getElementById("contacts-overlay");
 }
 
-/** Инициалы для кружка: «Анна Смирнова» → «АС», иначе первые две буквы адреса. */
+/** Инициалы для кружка: убираем кавычки и оргформы («ООО «Такском»» → «ТА»). */
 function initials(name: string, email: string): string {
-  const src = (name || email || "").trim();
-  const parts = src.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  const base = src.includes("@") ? src.split("@")[0] : src;
-  return base.slice(0, 2).toUpperCase() || "?";
+  const legal = new Set([
+    "ооо", "зао", "оао", "ао", "пао", "ип", "гк", "нко", "тд",
+    "фгуп", "муп", "гуп", "фирма", "компания", "группа",
+  ]);
+  const cleaned = (name || "")
+    .replace(/[«»"'„“”()\[\]{}]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  let words = cleaned
+    .split(/\s+/)
+    .map((w) => w.replace(/^[.,:;!?—–-]+|[.,:;!?—–-]+$/g, ""))
+    .filter(Boolean);
+  const meaningful = words.filter((w) => !legal.has(w.toLocaleLowerCase("ru")));
+  if (meaningful.length > 0) words = meaningful;
+  if (words.length >= 2) {
+    return (words[0][0] + words[1][0]).toLocaleUpperCase("ru");
+  }
+  if (words.length === 1) {
+    const letters = words[0].replace(/[^\p{L}\p{N}]/gu, "");
+    if (letters) return letters.slice(0, 2).toLocaleUpperCase("ru");
+  }
+  const fallback = (email || "").split("@")[0].replace(/[^\p{L}\p{N}]/gu, "");
+  return fallback.slice(0, 2).toLocaleUpperCase("ru") || "?";
 }
 
 /** Тон кружка по адресу — пастельные кружки, как в макете. */
@@ -9306,6 +9445,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("cal-close")?.addEventListener("click", () => void closeCalendar());
   let windowClosing = false;
   initWindowDrag(appWindow);
+  syncWindowMaxIcon(appWindow);
   // TASK-103: главное окно растягивается нашими ручками, а не системной полосой
   // в невидимой зоне тени.
   document.body.classList.add("main-window");
@@ -9420,19 +9560,25 @@ window.addEventListener("DOMContentLoaded", () => {
   void listen<ReaderActionPayload>("reader-action", (e) => {
     const p = e.payload;
     if (p.account) activeAccountId = p.account;
-    const title =
-      p.kind === "forward" ? "Пересылка" : p.kind === "reply-all" ? "Ответ всем" : "Ответ";
+    const title = p.aiDraft
+      ? "Черновик ответа — проверьте и отправьте"
+      : p.kind === "forward"
+        ? "Пересылка"
+        : p.kind === "reply-all"
+          ? "Ответ всем"
+          : "Ответ";
+    const origSubject = p.origSubject ?? p.subject.replace(/^(Re|Fwd):\s*/i, "");
+    const origFrom = p.origFrom ?? (p.kind === "reply" ? p.to : "");
     openCompose({
       title,
       to: p.to,
       subject: p.subject,
       body: p.body,
       reply:
-        p.folder && p.uid && currentMessage
-          ? { folder: p.folder, uid: p.uid, subject: currentMessage.subject, from: currentMessage.from }
+        p.kind !== "forward" && p.folder && p.uid
+          ? { folder: p.folder, uid: p.uid, subject: origSubject, from: origFrom }
           : undefined,
     });
-    void getCurrentWindow().setFocus();
   });
   replyBtn?.addEventListener("click", () => {
     if (!currentMessage) return;
@@ -9502,8 +9648,9 @@ window.addEventListener("DOMContentLoaded", () => {
     if (statusAi) statusAi.textContent = `ИИ-разбор: ${e.payload.done}/${e.payload.total}`;
   });
   void listen<{ folder: string; uid: number; analysis: AiAnalysisData }>("ai-analyzed", (e) => {
+    if (e.payload.folder !== currentFolder) return;
     analyses.set(e.payload.uid, e.payload.analysis);
-    if (e.payload.folder === currentFolder) renderMessages();
+    renderMessages();
     if (currentMessage && currentMessage.uid === e.payload.uid) {
       renderAnalysisCard(e.payload.analysis);
     }
@@ -9511,7 +9658,7 @@ window.addEventListener("DOMContentLoaded", () => {
   void listen<{ analyzed: number; important: number }>("ai-done", (e) => {
     if (statusAi) statusAi.textContent = "";
     if (e.payload.important > 0) {
-      showToast(`Сорока нашла ${e.payload.important} важных писем`);
+      showToast(`Найдено важных писем: ${e.payload.important}`);
     }
   });
   let searchTimer: number | undefined;
@@ -9520,6 +9667,7 @@ window.addEventListener("DOMContentLoaded", () => {
   };
   searchBox?.addEventListener("input", () => {
     updateSearchClear();
+    hideSearchHistory();
     if (searchTimer !== undefined) window.clearTimeout(searchTimer);
     searchTimer = window.setTimeout(() => {
       searchQuery = (searchBox?.value ?? "").trim().toLowerCase();
@@ -9530,6 +9678,27 @@ window.addEventListener("DOMContentLoaded", () => {
         scheduleBodySearch();
       }
     }, 150);
+  });
+  searchBox?.addEventListener("focus", () => {
+    if (!(searchBox?.value ?? "").trim()) renderSearchHistory();
+  });
+  searchBox?.addEventListener("blur", () => {
+    window.setTimeout(hideSearchHistory, 160);
+  });
+  searchBox?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const q = (searchBox?.value ?? "").trim();
+      if (q) {
+        pushSearchHistory(q);
+        searchQuery = q.toLowerCase();
+        hideSearchHistory();
+        if (searchScope !== "folder") void runGlobalSearch();
+        else {
+          renderMessages();
+          scheduleBodySearch();
+        }
+      }
+    }
   });
   searchClear?.addEventListener("click", () => {
     if (searchBox) {
@@ -9547,12 +9716,22 @@ window.addEventListener("DOMContentLoaded", () => {
   updateSearchClear();
   imagesBtn?.addEventListener("click", () => {
     if (currentBody?.html && bodyFrame) {
-      bodyFrame.srcdoc = wrapHtml(currentBody.html, true);
+      bodyFrame.srcdoc = wrapHtml(currentBody.html, true, shouldUseDarkPaper(currentBody.html, document.documentElement.dataset.theme !== "light"));
       imagesBtn.classList.add("hidden");
     }
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (isCommandPaletteOpen()) {
+        closeCommandPalette();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (isShortcutsHelpOpen()) {
+        closeShortcutsHelp();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (eventOverlay && !eventOverlay.classList.contains("hidden")) {
         closeEventForm();
         e.stopImmediatePropagation();
@@ -9564,6 +9743,16 @@ window.addEventListener("DOMContentLoaded", () => {
         return;
       }
       closeCompose();
+    }
+    if ((e.ctrlKey || e.metaKey) && keyIs(e, "k")) {
+      e.preventDefault();
+      toggleCommandPalette();
+      return;
+    }
+    if (e.key === "?" && !isTypingTarget(e.target) && !modalOpen() && !isCommandPaletteOpen()) {
+      e.preventDefault();
+      toggleShortcutsHelp();
+      return;
     }
     if (e.ctrlKey && keyIs(e, "n")) {
       e.preventDefault();
@@ -9628,6 +9817,11 @@ window.addEventListener("DOMContentLoaded", () => {
     if (e.target === eventOverlay) closeEventForm();
   });
   document.addEventListener("keydown", (e) => {
+    const sf = document.getElementById("smart-feed-view");
+    if (e.key === "Escape" && sf && !sf.classList.contains("hidden")) {
+      closeSmartFeed();
+      return;
+    }
     if (e.key === "Escape" && calendarView && !calendarView.classList.contains("hidden")) {
       closeCalendar();
     }
@@ -9643,7 +9837,430 @@ window.addEventListener("DOMContentLoaded", () => {
   initToastAction();
   initComposeDrop();
   initLayout();
+  initRecipientChips();
+  initSmartFeed();
+  initCommandPalette(buildPaletteCommands);
+  wireAppRail();
+  document.getElementById("density-toggle")?.addEventListener("click", () => {
+    const next = !document.body.classList.contains("dense-list");
+    void applyDensity(next);
+  });
+  syncDensityBtn(document.body.classList.contains("dense-list"));
   void loadAppInfo();
   void checkBackend();
   void initMail();
 });
+
+
+/* ===== TASK-116: Crisp rotating SVG chevron (matches Compact Pro mockup) ===== */
+const CHEVRON_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+
+/* ===== TASK-114: Slim 44px left navigation rail (Variant C) ===== */
+function syncRailThemeBtn(theme: ThemeName): void {
+  const railTheme = document.getElementById("rail-theme");
+  if (!railTheme) return;
+  const nextLight = theme === "dark";
+  railTheme.title = nextLight ? "Светлая тема" : "Тёмная тема";
+  railTheme.setAttribute("aria-label", railTheme.title);
+  railTheme.innerHTML = nextLight
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+}
+
+function wireAppRail(): void {
+  const rail = document.getElementById("app-rail");
+  if (!rail) return;
+  const mailBtn = document.getElementById("rail-mail");
+  const feedBtn = document.getElementById("rail-feed");
+  const calBtn = document.getElementById("rail-cal");
+  const contactsBtn = document.getElementById("rail-contacts");
+  const themeBtn = document.getElementById("rail-theme");
+  const settingsBtnRail = document.getElementById("rail-settings");
+  const sfView = document.getElementById("smart-feed-view");
+
+  const syncActive = (): void => {
+    const calOpen = Boolean(calendarView && !calendarView.classList.contains("hidden"));
+    const feedOpen = Boolean(sfView && !sfView.classList.contains("hidden"));
+    mailBtn?.classList.toggle("on", !calOpen && !feedOpen);
+    feedBtn?.classList.toggle("on", feedOpen);
+    calBtn?.classList.toggle("on", calOpen);
+  };
+
+  mailBtn?.addEventListener("click", () => {
+    if (sfView && !sfView.classList.contains("hidden")) closeSmartFeed();
+    if (calendarView && !calendarView.classList.contains("hidden")) closeCalendar();
+    syncActive();
+  });
+  feedBtn?.addEventListener("click", () => {
+    if (sfView?.classList.contains("hidden")) void openSmartFeed();
+    else closeSmartFeed();
+    syncActive();
+  });
+  calBtn?.addEventListener("click", () => {
+    if (calendarView?.classList.contains("hidden")) void openCalendar();
+    else closeCalendar();
+    syncActive();
+  });
+  contactsBtn?.addEventListener("click", () => {
+    openContactsWindow();
+  });
+  themeBtn?.addEventListener("click", () => {
+    document.getElementById("theme-btn")?.click();
+  });
+  settingsBtnRail?.addEventListener("click", () => {
+    document.getElementById("settings-btn")?.click();
+  });
+
+  if (calendarView) {
+    new MutationObserver(syncActive).observe(calendarView, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
+  if (sfView) {
+    new MutationObserver(syncActive).observe(sfView, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
+  const currentTheme = (document.documentElement.dataset.theme === "dark" ? "dark" : "light") as ThemeName;
+  syncRailThemeBtn(currentTheme);
+  syncActive();
+}
+
+/* ===== TASK-120..123: Search history, Conversation strip, Recipient chips, Smart Feed, Command Palette ===== */
+let smartFeed: SmartFeedController | null = null;
+let convStripExpanded = false;
+let convStripThreadKey = "";
+
+function accountLabelForFolder(folderKey: string): string {
+  const { accountId } = splitFolderKey(folderKey);
+  const acc = accounts.find((a) => a.id === accountId);
+  return acc ? acc.email : accountId || "Почта";
+}
+
+function hideSearchHistory(): void {
+  document.getElementById("search-history")?.classList.add("hidden");
+}
+
+function renderSearchHistory(): void {
+  const el = document.getElementById("search-history");
+  if (!el || !searchBox) return;
+  const items = loadSearchHistory();
+  el.innerHTML = "";
+  const header = document.createElement("div");
+  header.className = "sh-head";
+  header.textContent = items.length > 0 ? "Недавние запросы" : "Быстрые фильтры";
+  el.appendChild(header);
+  for (const q of items) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sh-item";
+    b.textContent = q;
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      searchBox.value = q;
+      searchQuery = q.toLowerCase();
+      document.querySelector<HTMLElement>("#search-clear")?.classList.remove("hidden");
+      hideSearchHistory();
+      if (searchScope !== "folder") void runGlobalSearch();
+      else {
+        renderMessages();
+        scheduleBodySearch();
+      }
+    });
+    el.appendChild(b);
+  }
+  const hints: Array<[string, string]> = [
+    ["has:attach", "Письма с вложениями"],
+    ["from:", "Фильтр по отправителю (пример: from:1c.ru)"],
+  ];
+  for (const [token, desc] of hints) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sh-item sh-hint";
+    const k = document.createElement("span");
+    k.className = "sh-tok";
+    k.textContent = token;
+    const d = document.createElement("span");
+    d.textContent = desc;
+    b.append(k, d);
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      searchBox.value = token;
+      searchBox.focus();
+      if (token === "has:attach") {
+        searchQuery = token;
+        document.querySelector<HTMLElement>("#search-clear")?.classList.remove("hidden");
+        hideSearchHistory();
+        renderMessages();
+      } else {
+        hideSearchHistory();
+      }
+    });
+    el.appendChild(b);
+  }
+  el.classList.remove("hidden");
+}
+
+function renderConversationStrip(m: MessageHeader): void {
+  const strip = document.getElementById("conversation-strip");
+  if (!strip) return;
+  const key = threadKeyOf(m);
+  const peers = currentMessages
+    .filter((x) => threadKeyOf(x) === key)
+    .sort((a, b) => Date.parse(a.date || "") - Date.parse(b.date || ""));
+  if (peers.length < 2) {
+    strip.classList.add("hidden");
+    strip.innerHTML = "";
+    convStripThreadKey = "";
+    convStripExpanded = false;
+    return;
+  }
+  if (convStripThreadKey !== key) {
+    convStripThreadKey = key;
+    convStripExpanded = false;
+  }
+  strip.classList.remove("hidden");
+  strip.innerHTML = "";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "conv-toggle";
+  const arrow = convStripExpanded ? "▾" : "▸";
+  toggle.textContent = `${arrow} Переписка: ${peers.length} писем в папке`;
+  toggle.addEventListener("click", () => {
+    convStripExpanded = !convStripExpanded;
+    renderConversationStrip(m);
+  });
+  strip.appendChild(toggle);
+  if (convStripExpanded) {
+    const list = document.createElement("div");
+    list.className = "conv-list";
+    for (const peer of peers) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `conv-item${peer.uid === m.uid ? " current" : ""}`;
+      const from = document.createElement("span");
+      from.className = "conv-from";
+      from.textContent = peer.from;
+      const date = document.createElement("span");
+      date.className = "conv-date";
+      date.textContent = shortTime(peer.date);
+      const subj = document.createElement("span");
+      subj.className = "conv-subj";
+      subj.textContent = peer.subject;
+      btn.append(from, subj, date);
+      btn.addEventListener("click", () => {
+        if (peer.uid !== m.uid) selectMessage(peer);
+      });
+      list.appendChild(btn);
+    }
+    strip.appendChild(list);
+  }
+}
+
+function renderRecipientChips(): void {
+  const wrap = document.getElementById("compose-to-chips");
+  if (!wrap || !composeTo) return;
+  const tokens = parseRecipientTokens(composeTo.value);
+  wrap.innerHTML = "";
+  wrap.classList.toggle("hidden", tokens.length === 0);
+  if (tokens.length === 0) return;
+  const knownEmails = new Set<string>();
+  for (const c of contacts) knownEmails.add(c.email.trim().toLowerCase());
+  for (const a of accounts) knownEmails.add(a.email.trim().toLowerCase());
+  tokens.forEach((tok, idx) => {
+    const chip = document.createElement("span");
+    const valid = isValidEmail(tok);
+    const known = knownEmails.has(tok.toLowerCase());
+    const cls = ["rcpt-chip"];
+    if (!valid) cls.push("invalid");
+    else if (contacts.length > 0 && !known) cls.push("unknown");
+    chip.className = cls.join(" ");
+    if (!valid) chip.title = "Проверьте формат адреса";
+    else if (contacts.length > 0 && !known) chip.title = "Новый адрес — нет в адресной книге";
+    const label = document.createElement("span");
+    label.textContent = tok;
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "rcpt-rm";
+    rm.textContent = "×";
+    rm.title = "Убрать получателя";
+    rm.addEventListener("click", () => {
+      const next = tokens.filter((_, i) => i !== idx);
+      composeTo.value = next.join(", ");
+      renderRecipientChips();
+      composeTo.focus();
+    });
+    chip.append(label, rm);
+    wrap.appendChild(chip);
+  });
+}
+
+function initRecipientChips(): void {
+  if (!composeTo) return;
+  composeTo.addEventListener("blur", () => renderRecipientChips());
+  composeTo.addEventListener("input", () => {
+    const v = composeTo.value;
+    if (v.includes(",") || v.includes(";") || v.includes("\n")) {
+      renderRecipientChips();
+    } else if (!v.trim()) {
+      renderRecipientChips();
+    }
+  });
+  composeTo.addEventListener("paste", () => {
+    window.setTimeout(renderRecipientChips, 0);
+  });
+}
+
+function isoDateOrEmpty(raw: string): string {
+  const m = raw.match(/(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : "";
+}
+
+function initSmartFeed(): void {
+  const host = document.getElementById("smart-feed-view");
+  if (!host) return;
+  smartFeed = new SmartFeedController(host, {
+    onOpenInMail: (item: SmartFeedItem) => {
+      closeSmartFeed();
+      void (async () => {
+        if (item.folder !== currentFolder) await selectFolder(item.folder);
+        const found = currentMessages.find((x) => x.uid === item.uid);
+        if (found) selectMessage(found);
+        else showToast("Письмо не в кэше этой папки — обновите папку");
+      })();
+    },
+    onReply: (item: SmartFeedItem) => {
+      const subj = /^re:/i.test(item.subject) ? item.subject : `Re: ${item.subject}`;
+      openCompose({
+        title: subj,
+        to: item.from,
+        subject: subj,
+        reply: { folder: item.folder, uid: item.uid, subject: item.subject, from: item.from },
+      });
+    },
+    onAddCalendar: (item: SmartFeedItem, label: string) => {
+      const day = isoDateOrEmpty(label) || new Date().toISOString().slice(0, 10);
+      openEventForm({
+        title: item.subject,
+        start: day,
+        end: "",
+        time: "",
+        description: item.analysis?.summary ? `${item.analysis.summary}\n\nОт: ${item.from}` : `От: ${item.from}`,
+        folder: item.folder,
+        uid: item.uid,
+      });
+    },
+    onToast: (msg: string) => showToast(msg),
+    onRefreshBadge: (replyCount: number) => {
+      const badge = document.getElementById("rail-feed-badge");
+      if (!badge) return;
+      badge.classList.toggle("hidden", replyCount <= 0);
+      badge.textContent = replyCount > 99 ? "99+" : String(replyCount);
+    },
+    shortTime: (raw: string) => shortTime(raw),
+    accountLabel: (folderKey: string) => accountLabelForFolder(folderKey),
+  });
+  if (
+    !document.body.classList.contains("compose-window") &&
+    !document.body.classList.contains("reader-window") &&
+    !document.body.classList.contains("settings-window") &&
+    !document.body.classList.contains("contacts-window")
+  ) {
+    window.setTimeout(() => {
+      void smartFeed?.load();
+    }, 1800);
+  }
+}
+
+async function openSmartFeed(): Promise<void> {
+  calendarView?.classList.add("hidden");
+  document.getElementById("app")?.classList.add("hidden");
+  const sf = document.getElementById("smart-feed-view");
+  sf?.classList.remove("hidden");
+  await smartFeed?.load();
+}
+
+function closeSmartFeed(): void {
+  document.getElementById("smart-feed-view")?.classList.add("hidden");
+  const calOpen = Boolean(calendarView && !calendarView.classList.contains("hidden"));
+  if (!calOpen) document.getElementById("app")?.classList.remove("hidden");
+}
+
+function buildPaletteCommands(): PaletteCommand[] {
+  const cmds: PaletteCommand[] = [
+    { id: "nav-mail", label: "Перейти в Почту", group: "Навигация", keywords: "mail inbox", run: () => { closeSmartFeed(); closeCalendar(); } },
+    { id: "nav-feed", label: "Открыть Умную ленту", group: "Навигация", keywords: "feed smart triage лента", run: () => void openSmartFeed() },
+    { id: "nav-cal", label: "Открыть Календарь", group: "Навигация", keywords: "calendar", run: () => void openCalendar() },
+    { id: "nav-contacts", label: "Открыть Контакты", group: "Навигация", keywords: "contacts addressbook адресная книга", run: () => openContactsWindow() },
+    { id: "act-compose", label: "Написать письмо", group: "Действия", hint: "Ctrl+N", keywords: "new compose", run: () => openCompose() },
+    { id: "act-check", label: "Проверить почту", group: "Действия", hint: "Ctrl+R", keywords: "sync refresh обновить", run: () => void checkMail() },
+    { id: "act-theme", label: "Переключить тему (светлая / тёмная)", group: "Действия", keywords: "theme dark light", run: () => document.getElementById("theme-btn")?.click() },
+    { id: "act-density", label: "Переключить плотный список", group: "Действия", keywords: "dense compact view", run: () => document.getElementById("density-toggle")?.click() },
+    { id: "act-help", label: "Показать горячие клавиши", group: "Справка", hint: "?", keywords: "shortcuts keys help", run: () => toggleShortcutsHelp() },
+    { id: "set-general", label: "Настройки: Ящики и подключение", group: "Настройки", keywords: "accounts imap smtp", run: () => openSettingsWindow("accounts") },
+    { id: "set-ai", label: "Настройки: ИИ и промпты", group: "Настройки", keywords: "ai gigachat prompt", run: () => openSettingsWindow("ai") },
+    { id: "set-view", label: "Настройки: Внешний вид", group: "Настройки", keywords: "appearance font theme", run: () => openSettingsWindow("appearance") },
+    { id: "flt-attach", label: "Поиск: письма с вложениями (has:attach)", group: "Поиск", keywords: "attachment file", run: () => {
+      if (searchBox) {
+        closeSmartFeed();
+        closeCalendar();
+        searchBox.value = "has:attach";
+        searchQuery = "has:attach";
+        document.querySelector<HTMLElement>("#search-clear")?.classList.remove("hidden");
+        renderMessages();
+      }
+    }},
+    { id: "flt-from", label: "Поиск по отправителю (from:)", group: "Поиск", keywords: "sender from", run: () => {
+      if (searchBox) {
+        closeSmartFeed();
+        closeCalendar();
+        searchBox.value = "from:";
+        searchBox.focus();
+      }
+    }},
+  ];
+  if (currentMessage) {
+    const m = currentMessage;
+    cmds.push(
+      { id: "msg-reply", label: "Ответить на текущее письмо", group: "Текущее письмо", run: () => replyBtn?.click() },
+      { id: "msg-fwd", label: "Переслать текущее письмо", group: "Текущее письмо", run: () => forwardBtn?.click() },
+      { id: "msg-ai", label: "Разобрать письмо ИИ", group: "Текущее письмо", run: () => aiBtn?.click() },
+      { id: "msg-tr", label: "Перевести письмо", group: "Текущее письмо", run: () => translateBtn?.click() },
+      { id: "msg-flag", label: m.flagged ? "Снять отметку «Важное»" : "Отметить «Важным»", group: "Текущее письмо", run: () => void toggleFlag(m) },
+      { id: "msg-spam", label: "В спам", group: "Текущее письмо", run: () => requestSpam(m) },
+      { id: "msg-trash", label: "В корзину", group: "Текущее письмо", run: () => trashBtn?.click() },
+      { id: "msg-pop", label: "Открыть в отдельном окне", group: "Текущее письмо", run: () => openMessageWindow(m) },
+    );
+  }
+  for (const acc of accounts) {
+    cmds.push({
+      id: `acc-${acc.id}`,
+      label: `Ящик: ${acc.email}`,
+      group: "Ящики",
+      keywords: acc.email,
+      run: () => {
+        closeSmartFeed();
+        closeCalendar();
+        void selectFolder(folderKeyOf(acc.id, "INBOX"));
+      },
+    });
+  }
+  for (const f of lastFolders.slice(0, 12)) {
+    const label = folderDisplay(f.name);
+    cmds.push({
+      id: `fld-${f.name}`,
+      label: `Папка: ${label}`,
+      group: "Папки",
+      keywords: `${f.name} ${label}`,
+      run: () => {
+        closeSmartFeed();
+        closeCalendar();
+        void selectFolder(folderKeyOf(activeAccountId, f.name));
+      },
+    });
+  }
+  return cmds;
+}

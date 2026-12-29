@@ -2,14 +2,15 @@
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   font-size: 14px;
   color-scheme: dark;
-  --accent: #8b83ff;
-  --accent-ink: #14102b;
+  --accent: #5a96ec;
+  --accent-ink: #0b1018;
   --text: rgba(255, 255, 255, 0.92);
   --text2: rgba(255, 255, 255, 0.62);
   --text3: rgba(255, 255, 255, 0.62);
   --hover: rgba(255, 255, 255, 0.06);
   --sel: rgba(255, 255, 255, 0.1);
   --stroke: rgba(255, 255, 255, 0.095);
+  --line: rgba(255, 255, 255, 0.11);
   --stroke2: rgba(255, 255, 255, 0.055);
   --field: rgba(255, 255, 255, 0.055);
   --panel: rgba(255, 255, 255, 0.035);
@@ -22,15 +23,16 @@
   --bg-elev-solid: rgba(44, 46, 54, 0.98);
   --bg-scrim: rgba(12, 13, 17, 0.45);
   --edge: rgba(255, 255, 255, 0.13);
-  --accent-hover: #a49dff;
-  --accent-weak: rgba(139, 131, 255, 0.14);
-  --accent-weak-2: rgba(139, 131, 255, 0.24);
-  --accent-line: rgba(139, 131, 255, 0.50);
+  --accent-hover: #72a8f2;
+  --accent-weak: rgba(90, 150, 236, 0.14);
+  --accent-weak-2: rgba(90, 150, 236, 0.22);
+  --accent-line: rgba(90, 150, 236, 0.42);
   --ok: #7bd88f;
   --danger: #f09494;
   --shadow-menu: 0 14px 40px rgba(0, 0, 0, 0.55);
   --shadow-card: 0 26px 70px rgba(0, 0, 0, 0.6);
   --ai-text: #c9d4e2;
+  --titlebar-h: 40px;
 }
 
 * { box-sizing: border-box; }
@@ -47,7 +49,7 @@ body {
 
 /* ===== шапка окна ===== */
 #titlebar {
-  height: 42px;
+  height: var(--titlebar-h);
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -55,7 +57,7 @@ body {
   padding: 0 6px 0 14px;
   user-select: none;
 }
-.tb-left { display: flex; align-items: center; gap: 10px; }
+.tb-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
 /* TASK-057: глобальный поиск в шапке */
 .tb-search {
   flex: 1 1 auto;
@@ -86,7 +88,7 @@ body.reader-window .tb-search { display: none; }
   align-items: center;
   justify-content: center;
 }
-.appname { font-size: 13px; color: var(--text2); }
+.appname { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tb-btns { display: flex; align-items: center; gap: 2px; }
 .tb-sep {
   width: 1px;
@@ -124,6 +126,7 @@ body.reader-window .tb-search { display: none; }
 #win-max,
 #win-close { width: 34px; min-width: 34px; padding: 0; }
 .tb-btns .icon-only:hover { background: var(--hover); color: var(--text); }
+#win-min svg, #win-max svg, #win-close svg { width: 12px; height: 12px; display: block; }
 #win-close:hover { background: #c42b1c; color: #ffffff; }
 #refresh-btn.spinning { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -1309,12 +1312,12 @@ html[data-theme="light"] {
   --bg-elev-solid: #ffffff;
   --bg-scrim: rgba(24, 30, 40, 0.28);
   --edge: rgba(15, 23, 42, 0.12);
-  --accent: #4f46e5;
+  --accent: #1456a5;
   --accent-ink: #ffffff;
-  --accent-hover: #4338ca;
-  --accent-weak: rgba(79, 70, 229, 0.07);
-  --accent-weak-2: rgba(79, 70, 229, 0.14);
-  --accent-line: rgba(79, 70, 229, 0.45);
+  --accent-hover: #0f4585;
+  --accent-weak: rgba(20, 86, 165, 0.07);
+  --accent-weak-2: rgba(20, 86, 165, 0.12);
+  --accent-line: rgba(20, 86, 165, 0.36);
   --ok: #059669;
   --danger: #dc2626;
   --shadow-menu: 0 14px 40px rgba(15, 23, 42, 0.16);
@@ -1658,7 +1661,7 @@ html[data-theme="light"] #messages li .flag-btn.on { color: #d92d20; }
   border-radius: 10px;
   box-shadow: var(--shadow-card);
   overflow: hidden;
-  grid-template-columns: var(--c-left, 150px) 5px 1fr 5px var(--c-right, 232px);
+  grid-template-columns: var(--c-left, 150px) 5px minmax(0, 1fr) 5px var(--c-right, 232px);
   width: min(1004px, 94vw);
   height: min(660px, 88vh);
   background: var(--bg-elev-solid);
@@ -2087,6 +2090,7 @@ html[data-theme="dark"] mark.search-hit { background: rgba(255, 214, 102, 0.28);
   font-weight: 600;
   pointer-events: none;
 }
+body.compose-window .compose-drop { top: var(--titlebar-h); }
 .compose-drop.hidden { display: none; }
 
 /* ===== TASK-033: кнопка в тосте ===== */
@@ -2421,11 +2425,11 @@ body.has-unread .appicon img {
 /* ===== TASK-043: светлая тема по макету ===== */
 html[data-theme="light"]{
   --text:#1a2233; --text2:#5d6b85; --text3:#6f7a8f; --text-strong:#0f1626;
-  --stroke:#e3e7ee; --stroke2:#eef1f5; --edge:#e3e7ee;
+  --stroke:#e3e7ee; --stroke2:#eef1f5; --edge:#e3e7ee; --line:#e3e7ee;
   --hover:#eef1f6; --sel:#e8ebf5;
   --field:#ffffff; --surface1:#ffffff; --surface2:#f7f8fa;
   --bg-app:#f7f8fa; --bg-card:#ffffff; --bg-elev:#ffffff; --bg-elev-solid:#ffffff;
-  --accent:#4f46e5; --accent-hover:#4338ca; --accent-ink:#ffffff;
+  --accent:#1456a5; --accent-hover:#0f4585; --accent-ink:#ffffff;
   --accent-weak:rgba(79,70,229,.07); --accent-weak-2:rgba(79,70,229,.14);
   --accent-line:rgba(79,70,229,.45); --ok:#059669; --danger:#dc2626;
   --ai-text:#1a2233;
@@ -2441,12 +2445,12 @@ html[data-theme="light"] #folder-tree{background:#fbfbfc;border-right:1px solid 
 html[data-theme="light"] .pane-head{margin:0 0 8px;padding-right:22px}
 html[data-theme="light"] .pane-head h2{font-size:12px;font-weight:600;color:#5d6b85}
 html[data-theme="light"] .btn-check{height:30px;border:1px solid #e3e7ee;border-radius:8px;background:#fff;color:#4b5563;font-size:12.5px;font-weight:400}
-html[data-theme="light"] .btn-new{height:30px;border:1px solid #4338ca;border-radius:8px;background:#4f46e5;color:#fff;font-size:12.5px;font-weight:600}
+html[data-theme="light"] .btn-new{height:30px;border:1px solid #0f4585;border-radius:8px;background:#1456a5;color:#fff;font-size:12.5px;font-weight:600}
 html[data-theme="light"] .acct-head{padding:6px;border-radius:6px;gap:6px}
 html[data-theme="light"] .acct-head .mail{font-size:12px;font-weight:600;color:#1a2233}
-html[data-theme="light"] .acct-head .badge{background:#4f46e5;color:#fff;font-size:10px;font-weight:700}
+html[data-theme="light"] .acct-head .badge{background:#1456a5;color:#fff;font-size:10px;font-weight:700}
 html[data-theme="light"] #folder-list li{padding:5px 8px;border-radius:6px;font-size:12px;color:#4b5563}
-html[data-theme="light"] #folder-list li.on{background:#eef0fc;color:#241f5c;font-weight:600}
+html[data-theme="light"] #folder-list li.on{background:#e8f0fa;color:#132a4a;font-weight:600}
 html[data-theme="light"] #message-list{background:#fff}
 html[data-theme="light"] .search-row{padding:10px 12px;border-bottom:1px solid #e3e7ee}
 html[data-theme="light"] .search-field input{height:28px;border:1px solid #e3e7ee;border-radius:7px;background:#fff;font-size:12px;color:#1a2233}
@@ -2460,7 +2464,7 @@ html[data-theme="light"] #messages li.group-head .gr-title{font-weight:700}
 html[data-theme="light"] #messages li.group-head .cnt{font-size:10.5px;color:#a2abb6}
 html[data-theme="light"] .reader{background:#fff}
 html[data-theme="light"] .msg-actions button{height:27px;border-radius:7px;border:1px solid #e3e7ee;background:#fff;color:#3f4854;font-size:12px}
-html[data-theme="light"] #reply-btn{background:#4f46e5;border-color:#4338ca;color:#fff;font-weight:600}
+html[data-theme="light"] #reply-btn{background:#1456a5;border-color:#0f4585;color:#fff;font-weight:600}
 html[data-theme="light"] .msg-from{font-size:12.6px;color:#3a424c}
 html[data-theme="light"] .body-text{font-size:13px;line-height:1.6;color:#2a313a}
 html[data-theme="light"] #status-bar{background:#fff;border-top:1px solid #e3e7ee;color:#6f7a8f;font-size:11px}
@@ -2487,7 +2491,7 @@ html[data-theme="light"] .acct-head .mail{font-size:12px}
 html[data-theme="light"] .acct-head .acct-total{font-size:10.5px;color:#6f7a8f}
 html[data-theme="light"] #folder-list li{padding:5px 8px 5px 22px;gap:7px;font-size:12px;color:#4b5563}
 html[data-theme="light"] #messages li.m-row{padding:9px 12px 9px 14px;background:#fff}
-html[data-theme="light"] #messages li.m-row.unread::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:#4f46e5}
+html[data-theme="light"] #messages li.m-row.unread::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:#1456a5}
 html[data-theme="light"] #messages li .meta{font-size:12.6px;color:#3a424c}
 html[data-theme="light"] #messages li .m-time{font-size:11px;color:#5b6472}
 html[data-theme="light"] #messages li .m-ai{font-size:11.4px}
@@ -2506,9 +2510,7 @@ body.reader-window #status-bar{display:none}
 body.reader-window #titlebar{border-bottom:1px solid var(--stroke)}
 body.reader-window #message-view .pane-content{padding:14px 16px}
 body.reader-window .reading-back{display:none}
-body.reader-window .msg-actions,
-body.reader-window #ai-summary,
-body.reader-window #translation-card{display:none}
+body.reader-window .msg-actions{display:none}
 
 /* ===== TASK-045: отправитель и действия по макету ===== */
 .msg-from{display:flex;flex-direction:column;gap:2px}
@@ -2525,28 +2527,28 @@ html[data-theme="light"] #folder-list li.acct{padding:0;border:0;background:tran
 html[data-theme="light"] #folder-list li.acct.active{background:transparent;border:0}
 html[data-theme="light"] .acct-head{padding:6px;border-radius:6px;gap:6px}
 html[data-theme="light"] .acct-head:hover,
-html[data-theme="light"] .acct-head.active{background:#eef0fc}
+html[data-theme="light"] .acct-head.active{background:#e8f0fa}
 html[data-theme="light"] .acct-head .caret{font-size:8px;color:#a2abb6;width:8px}
-html[data-theme="light"] .acct-head .badge{background:#4f46e5;color:#fff;font-size:10px;font-weight:700;line-height:15px;padding:0 6px;border-radius:8px}
+html[data-theme="light"] .acct-head .badge{background:#1456a5;color:#fff;font-size:10px;font-weight:700;line-height:15px;padding:0 6px;border-radius:8px}
 html[data-theme="light"] .acct-head .badge.zero{background:#e6eaf0;color:#6f7a8f}
 html[data-theme="light"] .acct-head .acct-total{font-size:10.5px;color:#6f7a8f;flex:none;min-width:34px;text-align:right}
 html[data-theme="light"] .acct-folders li.folder{padding:5px 8px 5px 20px;font-size:12px;color:#4b5563;gap:7px}
-html[data-theme="light"] .acct-folders li.folder.selected{background:#e6e8fb;color:#241f5c;font-weight:600;box-shadow:inset 2px 0 0 #4f46e5}
+html[data-theme="light"] .acct-folders li.folder.selected{background:#e5eef9;color:#132a4a;font-weight:600;box-shadow:inset 2px 0 0 #1456a5}
 html[data-theme="light"] .folder .cnt{font-size:10.5px;color:#6f7a8f;min-width:16px;text-align:right;flex:none}
 html[data-theme="light"] .folder .tot{font-size:10.5px;color:#a2abb6;min-width:28px;text-align:right;flex:none;margin-left:2px}
-html[data-theme="light"] .folder.unread .cnt{color:#4f46e5;font-weight:700}
+html[data-theme="light"] .folder.unread .cnt{color:#1456a5;font-weight:700}
 .folder .ic{display:flex;align-items:center;justify-content:center}
 .folder .ic svg{width:14px;height:14px;display:block}
 
-html[data-theme="light"] #messages li.m-row.multi{background:#e6e8fb;box-shadow:inset 3px 0 0 #4f46e5}
+html[data-theme="light"] #messages li.m-row.multi{background:#e5eef9;box-shadow:inset 3px 0 0 #1456a5}
 html[data-theme="light"] #messages li.m-row.multi .subject{color:#0f1626;font-weight:600}
 
 html[data-theme="light"] .msg-actions button,
 html[data-theme="light"] .msg-more button{height:27px;padding:0 10px;border:1px solid #e3e7ee;border-radius:7px;background:#fff;color:#3f4854;font-size:12px;font-weight:400}
 html[data-theme="light"] .msg-actions button:hover,
 html[data-theme="light"] .msg-more button:hover{background:#f3f6fb;border-color:#b9c3cf}
-html[data-theme="light"] .msg-actions #reply-btn{background:#4f46e5;border-color:#4338ca;color:#fff;font-weight:600}
-html[data-theme="light"] .msg-actions #reply-btn:hover{background:#4338ca}
+html[data-theme="light"] .msg-actions #reply-btn{background:#1456a5;border-color:#0f4585;color:#fff;font-weight:600}
+html[data-theme="light"] .msg-actions #reply-btn:hover{background:#0f4585}
 html[data-theme="light"] .msg-more-btn{width:27px;padding:0;font-size:14px}
 body.reader-window #reply-all-btn,
 body.reader-window #draft-btn,
@@ -2554,21 +2556,13 @@ body.reader-window #ai-btn,
 body.reader-window #notspam-btn,
 body.reader-window #trash-btn,
 body.reader-window #msg-more-btn,
-body.reader-window #msg-more,
-body.reader-window #ai-summary,
-body.reader-window #translation-card{display:none}
+body.reader-window #msg-more{display:none}
 
 /* TASK-047: панель ящиков не уже 220 px (в развёрнутом виде), разделитель учитывает этот минимум */
 html[data-theme="light"] #folder-tree:not(.strip):not(.plate){min-width:220px}
 
-/* ===== TASK-048: панель действий окна письма ===== */
-.reader-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
-.reader-actions button{height:27px;padding:0 10px;border:1px solid #cfd6df;border-radius:7px;background:#fff;color:#3f4854;font-size:12px;cursor:pointer}
-.reader-actions button:hover{background:#f3f6fb;border-color:#b9c3cf}
-.reader-actions button.primary{background:var(--accent);border-color:var(--accent-hover);color:var(--accent-ink);font-weight:600}
-.reader-actions button.primary:hover{background:var(--accent-hover)}
-.reader-actions .reader-nav{width:27px;padding:0;font-size:14px}
-#reader-move-select{height:27px;border:1px solid #cfd6df;border-radius:7px;background:#fff;color:#3f4854;font-size:12px;padding:0 6px;max-width:180px}
+/* ===== TASK-048 / TASK-112: базовые стили панели действий окна письма (токены темы) ===== */
+.reader-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
 
 /* ===== TASK-049: нативные окна и данные ===== */
 body.settings-window #titlebar,
@@ -2580,11 +2574,9 @@ body.compose-window #app,
 body.settings-window #status-bar,
 body.compose-window #status-bar{display:none}
 body.settings-window #settings-overlay{position:static;inset:auto;display:flex;background:var(--bg-app);padding:0;z-index:1}
-body.settings-window .settings-shell{width:100%;height:calc(100vh - 40px);max-height:none;border-radius:0;border:0;box-shadow:none}
+body.settings-window .settings-shell{width:100%;height:calc(100vh - var(--titlebar-h));max-height:none;border-radius:0;border:0;box-shadow:none}
 body.settings-window #settings-x{display:none}
-body.compose-window #compose-overlay{position:static;inset:auto;display:flex;background:var(--bg-app);padding:0;z-index:1}
-body.compose-window .compose-card,
-body.compose-window .compose-card.compose-mail{width:100%;max-width:none;height:100vh;max-height:none;border-radius:0;border:0;box-shadow:none;padding:24px 28px}
+/* TASK-112: единые правила body.compose-window находятся ниже (секция TASK-101 / TASK-112). */
 body.compose-window #compose-x{display:none}
 body.reader-window #message-view .pane-content{padding:16px 20px}
 .path-list{border-top:1px solid var(--stroke);margin-top:12px}
@@ -2607,7 +2599,7 @@ body.settings-window{background:var(--bg-card)}
 /* TASK-051: быстрое окно настроек с собственным заголовком */
 body.settings-window #titlebar{display:flex}
 body.settings-window #titlebar .tb-btns > :not(#win-min):not(#win-max):not(#win-close){display:none}
-body.settings-window #settings-overlay{height:calc(100vh - 40px)}
+body.settings-window #settings-overlay{height:calc(100vh - var(--titlebar-h))}
 /* ===== общие ручки растягивания окон без системной рамки ===== */
 body.settings-window .win-resize,
 body.reader-window .win-resize,
@@ -2615,7 +2607,7 @@ body.compose-window .win-resize,
 body.main-window .win-resize,
 body.contacts-window .win-resize { position: fixed; z-index: 200; background: transparent; }
 body.settings-window .rz-n, body.reader-window .rz-n, body.compose-window .rz-n,
-body.main-window .rz-n, body.contacts-window .rz-n { top: 0; left: 8px; right: 8px; height: 8px; cursor: n-resize; }
+body.main-window .rz-n, body.contacts-window .rz-n { top: 0; left: 16px; right: 16px; height: 4px; cursor: n-resize; }
 body.settings-window .rz-s, body.reader-window .rz-s, body.compose-window .rz-s,
 body.main-window .rz-s, body.contacts-window .rz-s { bottom: 0; left: 8px; right: 8px; height: 8px; cursor: s-resize; }
 body.settings-window .rz-e, body.reader-window .rz-e, body.compose-window .rz-e,
@@ -2630,8 +2622,10 @@ body.settings-window .rz-se, body.reader-window .rz-se, body.compose-window .rz-
 body.main-window .rz-se, body.contacts-window .rz-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: se-resize; }
 body.settings-window .rz-sw, body.reader-window .rz-sw, body.compose-window .rz-sw,
 body.main-window .rz-sw, body.contacts-window .rz-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: sw-resize; }
+body.reader-window .rz-ne, body.reader-window .rz-nw, body.reader-window .rz-se, body.reader-window .rz-sw,
 body.compose-window .rz-ne, body.compose-window .rz-nw, body.compose-window .rz-se, body.compose-window .rz-sw,
 body.main-window .rz-ne, body.main-window .rz-nw, body.main-window .rz-se, body.main-window .rz-sw { width: 16px; height: 16px; }
+body.reader-window .win-resize:hover,
 body.compose-window .win-resize:hover,
 body.main-window .win-resize:hover { background: var(--accent-weak); }
 
@@ -3087,7 +3081,7 @@ body.win-drag * { user-select: none !important; cursor: default !important; }
   margin-top: 6px;
   width: 100%;
   height: 28px;
-  border: 1px dashed var(--stroke, rgba(127, 127, 127, 0.45));
+  border: 1px solid var(--stroke, rgba(127, 127, 127, 0.35));
   border-radius: 7px;
   background: transparent;
   color: var(--text2, #5b6472);
@@ -3142,7 +3136,7 @@ body.compose-window #titlebar .tb-btns > :not(#win-min):not(#win-max):not(#win-c
 
 body.compose-window #compose-overlay {
   position: fixed;
-  inset: 42px 0 0 0;
+  inset: var(--titlebar-h) 0 0 0;
   align-items: stretch;
   justify-content: stretch;
   background: var(--bg-app);
@@ -3294,7 +3288,7 @@ html[data-theme="light"] .tb-search .search-field {
 }
 html[data-theme="light"] .tb-search .search-field:focus-within {
   background: #ffffff;
-  border-color: #4f46e5;
+  border-color: #1456a5;
 }
 html[data-theme="light"] .tb-search #search-box {
   background: transparent;
@@ -4938,11 +4932,6 @@ body.reader-window #message-details {
   overflow-y: auto;
   padding: 18px 24px 28px;
 }
-body.reader-window #message-view .msg-header {
-  padding-bottom: 14px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--stroke2);
-}
 body.reader-window #message-view .msg-subject {
   font-size: 20px;
   font-weight: 700;
@@ -4969,3 +4958,3718 @@ body.reader-window #body-attachments {
   }
 }
 
+
+/* ===== Фикс компоновки отдельных окон чтения и письма ===== */
+html[data-theme="light"] {
+  --titlebar-h: 40px;
+}
+
+/* Полоса выбора вставки ИИ-ответа: уважать .hidden и стили Варианта A */
+.compose-ai-confirm.hidden,
+.compose-card.compose-mail #compose-ai-confirm.hidden {
+  display: none;
+}
+
+.compose-card.compose-mail #compose-ai-confirm {
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 8px 0 0;
+  border-radius: 9px;
+  background: var(--accent-weak);
+  border: 1px solid var(--accent-line);
+  font-size: 12px;
+  color: var(--text);
+  flex-wrap: wrap;
+}
+
+.compose-card.compose-mail #compose-ai-confirm > span {
+  font-weight: 500;
+  margin-right: 4px;
+}
+
+.compose-card.compose-mail #compose-ai-confirm button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: var(--surface1);
+  color: var(--text2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.compose-card.compose-mail #compose-ai-confirm button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.compose-card.compose-mail #compose-ai-confirm #compose-ai-replace {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.compose-card.compose-mail #compose-ai-confirm #compose-ai-replace:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.compose-card.compose-mail #compose-ai-confirm #compose-ai-cancel {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text3);
+}
+
+.compose-card.compose-mail #compose-ai-confirm #compose-ai-cancel:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* В отдельном окне редактора тело письма занимает всю ширину (скроллбар у правого края) */
+body.compose-window .compose-card.compose-mail .cf-body {
+  max-width: none;
+  width: 100%;
+  padding: 14px 4px;
+}
+
+/* Режим фокуса и отдельное окно чтения: гарантированно перекрываем правила Варианта A
+   (#folder-tree:not(.strip):not(.plate) и #message-list:not(.strip):not(.plate)) */
+body.reading-focus #folder-tree,
+body.reading-focus #folder-tree:not(.strip):not(.plate),
+body.reading-focus #message-list,
+body.reading-focus #message-list:not(.strip):not(.plate),
+body.reading-focus .splitter,
+body.reader-window #folder-tree,
+body.reader-window #folder-tree:not(.strip):not(.plate),
+body.reader-window #message-list,
+body.reader-window #message-list:not(.strip):not(.plate),
+body.reader-window .splitter,
+body.reader-window #message-view > .pane-head,
+body.reader-window #message-view > .pane-expand,
+body.reader-window #reading-back,
+body.reader-window #status-bar {
+  display: none !important;
+}
+
+body.reader-window #app {
+  padding: 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+body.reader-window #message-view,
+body.reader-window #message-view:not(.strip):not(.plate) {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg-card);
+}
+
+body.reader-window #message-view .pane-content {
+  padding: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-card);
+}
+
+body.reader-window #reader-actions {
+  position: relative;
+  z-index: 20;
+  margin: 0;
+  padding: 10px 20px;
+  background: var(--surface2, var(--bg-app));
+  border-bottom: 1px solid var(--stroke);
+}
+
+body.reader-window #message-details {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  padding: 18px 24px 16px;
+}
+
+body.reader-window #message-details.hidden {
+  display: none;
+}
+
+/* Реальный класс шапки письма — .msg-head (раньше было .msg-header, правило не срабатывало) */
+body.reader-window #message-view .msg-head {
+  flex: 0 0 auto;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--stroke2);
+}
+
+body.reader-window #body-status {
+  flex: 0 0 auto;
+  margin: 0 0 8px;
+}
+
+body.reader-window #body-status:empty {
+  display: none;
+}
+
+body.reader-window #body-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid var(--stroke2);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+body.reader-window #body-text {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  overflow-y: auto;
+  padding: 16px 20px;
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+
+body.reader-window #quote-wrap {
+  flex: 0 0 auto;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+
+body.reader-window #body-attachments {
+  flex: 0 0 auto;
+  max-height: 150px;
+  overflow-y: auto;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke2);
+}
+
+@media print {
+  body.reader-window #message-details {
+    overflow: visible;
+    padding: 0;
+  }
+  body.reader-window #body-frame {
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+
+/* ===== TASK-112: полировка отдельных окон чтения и нового письма ===== */
+
+/* Кнопка выбора отправителя и встроенные панели в окне письма */
+.cf-from-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cf-from-inline.hidden {
+  display: none;
+}
+.cf-from-inline .cf-label {
+  width: auto;
+  font-size: 11.5px;
+  color: var(--text3);
+}
+.cf-from-inline select {
+  height: 28px;
+  padding: 0 22px 0 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: var(--field);
+  color: var(--text2);
+  font-size: 12px;
+  font-family: inherit;
+  max-width: 240px;
+  outline: none;
+  cursor: pointer;
+}
+.cf-from-inline select:hover {
+  border-color: var(--accent-line);
+  color: var(--text);
+}
+
+.compose-inline-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-top: 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface2, var(--field));
+  font-size: 12px;
+  color: var(--text);
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+.compose-inline-bar.hidden {
+  display: none;
+}
+.compose-inline-bar .cf-label {
+  width: auto;
+  font-size: 11.5px;
+  color: var(--text3);
+}
+.compose-inline-bar input {
+  flex: 1 1 220px;
+  min-width: 140px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.compose-inline-bar button {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: var(--surface1);
+  color: var(--text2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.compose-inline-bar button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.compose-inline-bar button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.compose-inline-bar button.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.compose-inline-bar button.danger {
+  color: var(--danger);
+  border-color: rgba(220, 38, 38, 0.35);
+}
+.compose-inline-bar button.danger:hover {
+  background: rgba(220, 38, 38, 0.1);
+}
+.compose-inline-bar button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text3);
+}
+.compose-discard-bar {
+  background: var(--accent-weak);
+  border-color: var(--accent-line);
+}
+.compose-discard-bar > span {
+  font-weight: 500;
+  margin-right: auto;
+}
+
+/* В отдельном окне редактора убираем дублирующий h2 и cursor:grab */
+body.compose-window .compose-head h2,
+body.compose-window #compose-title {
+  display: none;
+}
+body.compose-window .compose-head {
+  padding: 0 0 10px;
+  min-height: 36px;
+}
+body.compose-window .compose-card h2 {
+  cursor: default;
+}
+body.compose-window .compose-card.compose-mail {
+  padding: 12px 24px 14px;
+}
+/* Комфортная ширина строк, при этом скроллбар остаётся у правого края окна */
+body.compose-window .compose-card.compose-mail .cf-body {
+  max-width: none;
+  width: 100%;
+  padding: 16px max(12px, calc((100% - 82ch) / 2)) 24px;
+}
+body.compose-window .compose-card.compose-mail #compose-draft {
+  border-color: var(--stroke);
+  background: var(--surface1);
+}
+body.compose-window .compose-card.compose-mail #compose-cancel {
+  border-color: var(--stroke2);
+}
+
+/* Отдельное окно чтения: единый скролл документа, без двойных полос и пустой полосы справа */
+body.reader-window .tb-btns {
+  flex: none;
+}
+body.reader-window .msg-title {
+  cursor: default;
+}
+body.reader-window #reader-actions {
+  gap: 6px 8px;
+  padding: 9px 18px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+body.reader-window .ra-group {
+  flex-wrap: nowrap;
+  flex: none;
+}
+body.reader-window .ra-right {
+  flex: none;
+  margin-left: auto;
+}
+body.reader-window .reader-actions button.hidden,
+body.reader-window #reader-images-btn.hidden,
+body.reader-window #reader-notspam-btn.hidden,
+body.reader-window #reader-attach-jump.hidden {
+  display: none;
+}
+body.reader-window .reader-actions button.ra-accent {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: var(--accent-weak);
+  font-weight: 500;
+}
+body.reader-window .reader-actions button.is-unread {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: var(--accent-weak);
+}
+body.reader-window #message-details {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+body.reader-window #ai-summary,
+body.reader-window #translation-card {
+  flex: 0 0 auto;
+  margin: 0 0 14px;
+}
+body.reader-window #ai-summary.hidden,
+body.reader-window #translation-card.hidden {
+  display: none;
+}
+body.reader-window #body-text {
+  flex: 0 0 auto;
+  overflow: visible;
+  min-height: 0;
+  max-width: 82ch;
+  width: 100%;
+  padding: 16px 20px;
+  padding-right: 20px;
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+body.reader-window #body-frame {
+  flex: 0 0 auto;
+  min-height: 220px;
+  width: 100%;
+  border: 1px solid var(--stroke2);
+  border-radius: 8px;
+  background: transparent;
+}
+body.reader-window #quote-wrap {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+  margin-top: 12px;
+}
+body.reader-window #body-attachments {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke2);
+}
+
+@media (max-width: 960px) {
+  body.reader-window #reader-actions {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+@media print {
+  body.reader-window,
+  body.reader-window #app,
+  body.reader-window #message-view,
+  body.reader-window #message-view .pane-content,
+  body.reader-window #message-details {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  body.reader-window #titlebar,
+  body.reader-window #reader-actions,
+  body.reader-window #body-status,
+  body.reader-window .win-resize,
+  body.reader-window #toast {
+    display: none !important;
+  }
+  body.reader-window #body-frame {
+    border: 0 !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+}
+
+
+/* ==========================================================================
+   TASK-113: Compact Pro 2.0 — Production Design System (Light + Dark)
+   Clean hairline workstation, zero purple pill soup, single unread counters,
+   6px semantic category markers, whisper-quiet AI triage surface.
+   ========================================================================== */
+
+:root {
+  --font-ui: "Golos Text", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Manrope", "Golos Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+  font-family: var(--font-ui);
+
+  --chrome: #0f131a;
+  --rail: #141922;
+  --canvas: #181e28;
+  --surface1: #1c232f;
+  --surface2: #1f2734;
+  --hover: #222b39;
+  --sel: #1e2e47;
+  --stroke: #252e3c;
+  --stroke2: #202836;
+  --line: #252e3c;
+  --edge: #313c4e;
+  --field: #141922;
+  --panel: #141922;
+  --bg-app: #181e28;
+  --bg-card: #1c232f;
+  --bg-elev: #1f2734;
+  --bg-elev-solid: #1f2734;
+
+  --text: #eaeff6;
+  --text-strong: #f4f7fb;
+  --text2: #9aa7ba;
+  --text3: #7f8ea4;
+  --ai-text: #d5dfec;
+
+  --accent: #5a96ec;
+  --accent-hover: #72a8f2;
+  --accent-ink: #0b1018;
+  --accent-weak: rgba(90, 150, 236, 0.11);
+  --accent-weak-2: rgba(90, 150, 236, 0.18);
+  --accent-line: rgba(90, 150, 236, 0.36);
+
+  --ok: #5bc486;
+  --danger: #f07171;
+  --warn: #f0b462;
+  --titlebar-h: 38px;
+}
+
+html[data-theme="light"] {
+  --chrome: #eaeef3;
+  --rail: #f3f5f8;
+  --canvas: #ffffff;
+  --surface1: #f4f6f9;
+  --surface2: #f0f3f7;
+  --hover: #ecf0f5;
+  --sel: #e8f0fa;
+  --stroke: #dfe4ea;
+  --stroke2: #eaedf2;
+  --line: #dfe4ea;
+  --edge: #cdd5df;
+  --field: #ffffff;
+  --panel: #f4f6f9;
+  --bg-app: #f3f5f8;
+  --bg-card: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-elev-solid: #ffffff;
+
+  --text: #131922;
+  --text-strong: #0d121a;
+  --text2: #3c4a5c;
+  --text3: #5f6e82;
+  --ai-text: #273244;
+
+  --accent: #1456a5;
+  --accent-hover: #0f4585;
+  --accent-ink: #ffffff;
+  --accent-weak: rgba(20, 86, 165, 0.08);
+  --accent-weak-2: rgba(20, 86, 165, 0.13);
+  --accent-line: rgba(20, 86, 165, 0.32);
+
+  --ok: #067647;
+  --danger: #b42318;
+  --warn: #9a4a06;
+}
+
+/* Precision thin scrollbars across all panes */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--edge);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text3);
+}
+
+/* Tabular numerals for counters, timestamps, and calendar cells */
+.acct-head .badge,
+.folder .cnt,
+#messages li .m-time,
+#d-date,
+.cal-num,
+.group-head .cnt {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== Titlebar: crisp 38px hairline chrome, no purple pill badge ===== */
+#titlebar,
+html[data-theme="light"] #titlebar {
+  height: var(--titlebar-h);
+  background: var(--chrome);
+  border-bottom: 1px solid var(--stroke);
+  padding: 0 6px 0 12px;
+}
+.appicon {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.appname,
+html[data-theme="light"] .appname {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+/* Remove noisy header pill count island next to app title */
+#tb-unread {
+  display: none !important;
+}
+.tb-search #search-box,
+html[data-theme="light"] .tb-search #search-box {
+  height: 27px;
+  border-radius: 5px;
+  border: 1px solid var(--stroke);
+  background: var(--field);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.tb-search #search-box:focus {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.tb-btns button,
+html[data-theme="light"] .tb-btns button {
+  color: var(--text2);
+  border-radius: 5px;
+  height: 28px;
+}
+.tb-btns button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.tb-sep,
+html[data-theme="light"] .tb-sep {
+  background: var(--stroke);
+}
+
+/* Hide global mail search bar when Calendar view is open */
+body:has(#calendar-view:not(.hidden)) .tb-search {
+  display: none !important;
+}
+
+/* ===== Sidebar: calm rail, single unread counter, crisp compose CTA ===== */
+#folder-tree,
+html[data-theme="light"] #folder-tree {
+  background: var(--rail);
+  border-right: 1px solid var(--stroke);
+  padding: 10px 8px;
+}
+#folder-tree .compose-row .btn-new,
+html[data-theme="light"] .btn-new {
+  height: 32px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: none;
+}
+#folder-tree .compose-row .btn-new:hover,
+html[data-theme="light"] .btn-new:hover {
+  background: var(--accent-hover);
+}
+html[data-theme="light"] .btn-check,
+.btn-check {
+  height: 32px;
+  border-radius: 5px;
+  border: 1px solid var(--stroke);
+  background: var(--canvas);
+  color: var(--text2);
+}
+.acct-head .badge,
+html[data-theme="light"] .acct-head .badge {
+  background: transparent !important;
+  color: var(--text3) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 0 2px !important;
+  min-width: auto !important;
+  line-height: 1.2 !important;
+  border-radius: 0 !important;
+}
+.acct-head .badge.zero,
+html[data-theme="light"] .acct-head .badge.zero {
+  display: none;
+}
+/* Remove confusing duplicate "/ 617" total counter next to unread badge */
+.acct-head .acct-total,
+html[data-theme="light"] .acct-head .acct-total {
+  display: none !important;
+}
+.acct-folders li.folder,
+html[data-theme="light"] .acct-folders li.folder {
+  border-radius: 4px;
+  height: 28px;
+  padding: 0 8px 0 20px;
+  font-size: 12px;
+  color: var(--text2);
+}
+.acct-folders li.folder.selected,
+html[data-theme="light"] .acct-folders li.folder.selected {
+  background: var(--sel) !important;
+  color: var(--text) !important;
+  font-weight: 600;
+  box-shadow: none !important;
+}
+.folder.unread .cnt,
+html[data-theme="light"] .folder.unread .cnt {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ===== Message list: crisp hairlines, 6px category markers, zero pill soup ===== */
+#message-list,
+html[data-theme="light"] #message-list {
+  background: var(--canvas);
+  border-right: 1px solid var(--stroke);
+}
+#messages li.group-head,
+html[data-theme="light"] #messages li.group-head {
+  background: var(--rail);
+  border-bottom: 1px solid var(--stroke);
+  padding: 5px 14px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--text3);
+}
+#messages li.m-row,
+html[data-theme="light"] #messages li.m-row {
+  background: var(--canvas);
+  border: 0;
+  border-bottom: 1px solid var(--stroke2);
+  border-radius: 0;
+  padding: 9px 14px 9px 14px;
+  box-shadow: none;
+}
+#messages li.m-row:hover,
+html[data-theme="light"] #messages li.m-row:hover {
+  background: var(--hover);
+}
+#messages li.m-row.active,
+#messages li.m-row.selected,
+#messages li.m-row.multi,
+html[data-theme="light"] #messages li.m-row.multi {
+  background: var(--sel) !important;
+  border-color: var(--stroke2) !important;
+  box-shadow: none !important;
+}
+#messages li.m-row.unread::before,
+html[data-theme="light"] #messages li.m-row.unread::before {
+  display: none;
+}
+#messages li.m-row.unread .subject {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+#messages li.m-row.unread .from {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+#messages li .m-ai,
+html[data-theme="light"] #messages li .m-ai {
+  font-size: 11.5px;
+  color: var(--text3);
+  line-height: 1.38;
+  margin-top: 2px;
+}
+
+/* Unboxed inline category indicator (replaces garish rounded candy pills!) */
+.cat,
+.ai-badges .cat,
+html[data-theme="light"] .cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 2px 0 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  color: var(--text2) !important;
+  line-height: 1.3;
+  box-shadow: none !important;
+}
+.cat::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: currentColor;
+  flex: none;
+}
+.cat.cat-blue,
+html[data-theme="light"] .cat-blue { color: #0284c7 !important; }
+.cat.cat-green,
+html[data-theme="light"] .cat-green { color: #16a34a !important; }
+.cat.cat-red,
+html[data-theme="light"] .cat-red { color: #dc2626 !important; }
+.cat.cat-important,
+html[data-theme="light"] .cat-important { color: #ca8a04 !important; }
+.cat.cat-grey,
+html[data-theme="light"] .cat-grey { color: #64748b !important; }
+.cat.cat-accent { color: var(--accent) !important; }
+.cat span,
+.cat-text {
+  color: var(--text2);
+}
+
+/* ===== Reading pane & detached reader: flat surface, calm AI summary ===== */
+#message-view,
+.reader,
+html[data-theme="light"] .reader,
+html[data-theme="light"] .pane {
+  background: var(--canvas);
+}
+#message-view .msg-subject,
+body.reader-window .msg-subject {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.3;
+  color: var(--text-strong);
+}
+.msg-actions button,
+body.reader-window .reader-actions button,
+html[data-theme="light"] .msg-actions button {
+  height: 28px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text2);
+  font-size: 12.2px;
+  font-weight: 500;
+}
+.msg-actions button:hover,
+body.reader-window .reader-actions button:hover {
+  background: var(--hover);
+  color: var(--text);
+  border-color: transparent;
+}
+.msg-actions #reply-btn,
+body.reader-window #reader-reply-btn,
+html[data-theme="light"] #reply-btn,
+html[data-theme="light"] .msg-actions #reply-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+.msg-actions #reply-btn:hover,
+body.reader-window #reader-reply-btn:hover,
+html[data-theme="light"] .msg-actions #reply-btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* Whisper-quiet AI triage surface (no purple glowing border box!) */
+.ai-summary,
+#ai-summary {
+  background: var(--surface1) !important;
+  border: 1px solid var(--stroke) !important;
+  border-radius: 6px !important;
+  padding: 12px 14px !important;
+  box-shadow: none !important;
+}
+.ai-summary .ai-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--text);
+}
+#ai-summary-text {
+  color: var(--ai-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--stroke2);
+}
+.ai-actions button {
+  height: 26px;
+  padding: 0 8px;
+  border: 0 !important;
+  border-radius: 4px;
+  background: transparent !important;
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ai-actions button:hover {
+  background: var(--hover) !important;
+  color: var(--text);
+}
+#ai-spam-btn,
+html[data-theme="light"] #ai-spam-btn {
+  color: var(--danger) !important;
+}
+
+/* Unboxed clean email body prose (removes redundant bordered box-inside-box) */
+#body-text,
+body.reader-window #body-text,
+html[data-theme="light"] .msg-body {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 4px 0 !important;
+  font-size: 13.8px;
+  line-height: 1.62;
+  color: var(--text);
+  max-width: 72ch;
+}
+#body-status {
+  display: none;
+}
+
+/* ===== Contacts window: clean rows + unclipped inspector form ===== */
+.contacts-list li {
+  border-bottom: 1px solid var(--stroke2);
+  padding: 8px 14px;
+}
+.contacts-list li.selected {
+  background: var(--sel) !important;
+}
+.c-row-write {
+  opacity: 0;
+  border: 1px solid var(--stroke) !important;
+  border-radius: 5px !important;
+  background: var(--canvas) !important;
+  font-size: 11.5px !important;
+  transition: opacity 120ms ease;
+}
+.contacts-list li:hover .c-row-write,
+.contacts-list li.selected .c-row-write {
+  opacity: 1;
+}
+.contacts-card,
+.contacts-card .cc-scroll {
+  min-width: 0;
+  overflow-x: hidden;
+}
+.contacts-card .contacts-form input,
+.contacts-card .contacts-form textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 5px;
+  border: 1px solid var(--stroke);
+  background: var(--surface1);
+  color: var(--text);
+}
+.contacts-card .contacts-form input:focus,
+.contacts-card .contacts-form textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* ===== Settings window: unclipped + Категория & flat hairline rules list ===== */
+.sv-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+#cat-add {
+  white-space: nowrap !important;
+  flex: none !important;
+  height: 32px !important;
+  padding: 0 14px !important;
+  border-radius: 5px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sv-card,
+html[data-theme="light"] .sv-card {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.cat-list-edit {
+  border: 0;
+  border-top: 1px solid var(--stroke);
+  border-radius: 0;
+  overflow: visible;
+}
+.cat-row {
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--stroke);
+  background: transparent;
+}
+.cat-row:hover {
+  background: var(--hover);
+}
+.cat-row.on {
+  background: var(--sel);
+}
+
+/* ===== Calendar view: continuous hairline month grid ===== */
+#calendar-view {
+  padding: 10px 14px 12px;
+  gap: 10px;
+  background: var(--canvas);
+}
+.cal-grid {
+  gap: 0;
+  border-top: 1px solid var(--stroke);
+  border-left: 1px solid var(--stroke);
+  background: var(--canvas);
+}
+.cal-cell {
+  border: 0;
+  border-right: 1px solid var(--stroke);
+  border-bottom: 1px solid var(--stroke);
+  border-radius: 0;
+  background: var(--canvas);
+  padding: 6px 7px;
+}
+.cal-cell:hover {
+  background: var(--hover);
+}
+.cal-cell.other {
+  background: var(--rail);
+  opacity: 0.55;
+}
+.cal-cell.sel {
+  background: var(--sel);
+}
+.cal-cell.today .cal-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.cal-side {
+  border: 0;
+  border-left: 1px solid var(--stroke);
+  border-radius: 0;
+  background: var(--rail);
+  padding: 12px 16px;
+}
+.cal-ev {
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 0;
+}
+
+/* ===== Minimal quiet status bar ===== */
+#status-bar,
+html[data-theme="light"] #status-bar {
+  height: 22px;
+  background: var(--chrome);
+  border-top: 1px solid var(--stroke);
+  color: var(--text3);
+  font-size: 11px;
+  padding: 0 12px;
+}
+
+@media (max-width: 960px) {
+  body.reader-window #reader-actions {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+
+/* =========================================================================
+   TASK-114: Variant C (44px left rail + right-edge star) & screenshot fixes
+   ========================================================================= */
+
+/* Crisp transparent app icon (no leftover purple box or halo) */
+.appicon,
+html[data-theme="light"] .appicon {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.appicon img {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: block;
+}
+
+/* Slim 44px left navigation rail (shown only in the main window) */
+#app-rail {
+  display: none;
+}
+body.main-window #app-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 44px;
+  flex: 0 0 44px;
+  padding: 10px 0 10px;
+  background: var(--chrome);
+  border-right: 1px solid var(--stroke);
+  box-sizing: border-box;
+  z-index: 6;
+}
+#app-rail .rail-spacer {
+  flex: 1 1 auto;
+}
+#app-rail .rail-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+#app-rail .rail-btn svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+#app-rail .rail-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#app-rail .rail-btn.on {
+  background: var(--sel);
+  color: var(--accent);
+}
+#app-rail .rail-btn.on::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* Move theme/settings/calendar/contacts into rail in main window (avoid duplication) */
+body.main-window #titlebar .tb-btns > #theme-btn,
+body.main-window #titlebar .tb-btns > #settings-btn,
+body.main-window #titlebar .tb-btns > #calendar-btn,
+body.main-window #titlebar .tb-btns > #contacts-btn,
+body.main-window #titlebar .tb-btns > #theme-btn + .tb-sep {
+  display: none !important;
+}
+
+/* Hide mail search bar inside Contacts window */
+body.contacts-window #titlebar .tb-find,
+body.contacts-window #titlebar .tb-search {
+  display: none !important;
+}
+
+/* Hide leftover "/ 345" folder totals and account totals */
+.acct-folders li.folder .tot,
+html[data-theme="light"] .acct-folders li.folder .tot,
+.acct-head .acct-total,
+html[data-theme="light"] .acct-head .acct-total {
+  display: none !important;
+}
+.acct-folders li.folder .cnt,
+html[data-theme="light"] .acct-folders li.folder .cnt {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Variant C: right-edge star button with reserved padding (zero text overlap) */
+#messages li.m-row,
+html[data-theme="light"] #messages li.m-row {
+  position: relative;
+  padding: 9px 38px 9px 14px !important;
+}
+#messages li.m-row .flag-btn,
+html[data-theme="light"] #messages li.m-row .flag-btn {
+  position: absolute !important;
+  left: auto !important;
+  right: 10px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 22px;
+  height: 22px;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text3);
+  opacity: 0.24;
+  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+#messages li.m-row:hover .flag-btn,
+#messages li.m-row .flag-btn:focus-visible {
+  opacity: 0.85;
+}
+#messages li.m-row .flag-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+  opacity: 1;
+}
+#messages li.m-row .flag-btn.on,
+html[data-theme="light"] #messages li.m-row .flag-btn.on {
+  color: #f59e0b !important;
+  opacity: 1 !important;
+}
+#messages li.m-row .m-actions {
+  right: 36px;
+}
+
+/* Remove duplicate yellow category pill next to sender in reader */
+#d-from-chip {
+  display: none !important;
+}
+
+/* Flatten emoji date capsule inside AI summary to quiet accent text */
+.ai-date-chip,
+html[data-theme="light"] .ai-date-chip {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  color: var(--accent) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  text-decoration: none;
+}
+.ai-date-chip:hover {
+  background: transparent !important;
+  text-decoration: underline;
+}
+
+/* Calm "Показать картинки" button without heavy blue border */
+#images-btn,
+#reader-images-btn,
+html[data-theme="light"] #images-btn,
+html[data-theme="light"] #reader-images-btn {
+  border-color: var(--stroke) !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+  font-weight: 500 !important;
+}
+#images-btn:hover,
+#reader-images-btn:hover,
+html[data-theme="light"] #images-btn:hover,
+html[data-theme="light"] #reader-images-btn:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+  border-color: var(--stroke) !important;
+}
+
+/* Borderless email body frame & comfortable centered reading column */
+#body-frame,
+body.reader-window #body-frame,
+html[data-theme="light"] #body-frame {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+#message-details > *,
+body.reader-window #message-details > * {
+  max-width: 780px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-left: auto;
+  margin-right: auto;
+}
+#message-details > #body-frame,
+body.reader-window #message-details > #body-frame {
+  max-width: none;
+}
+
+/* Unclipped detached reader toolbar */
+body.reader-window #reader-actions {
+  gap: 4px 6px !important;
+  padding: 8px 14px !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+body.reader-window #reader-actions::-webkit-scrollbar {
+  display: none;
+}
+body.reader-window .reader-actions button {
+  height: 28px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+body.reader-window .reader-actions button.ra-more-btn {
+  width: 28px;
+  padding: 0;
+}
+body.reader-window #reader-move,
+body.reader-window #reader-move-select {
+  max-width: 122px;
+  min-width: 84px;
+  height: 28px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+@media (max-width: 1120px) {
+  body.reader-window #reader-actions .ra-right button span {
+    display: none;
+  }
+  body.reader-window #reader-actions .ra-right button {
+    padding: 0 7px;
+  }
+  body.reader-window #reader-move-select {
+    max-width: 108px;
+  }
+}
+
+/* Quiet tonal bulk selection bar (no floating box shadow card) */
+.bulk-bar,
+html[data-theme="light"] .bulk-bar,
+#message-list .bulk-bar {
+  background: var(--sel) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  padding: 4px 12px !important;
+}
+.bulk-bar button,
+html[data-theme="light"] .bulk-bar button {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--text2) !important;
+  font-weight: 500;
+  border-radius: 5px;
+  padding: 0 7px;
+}
+.bulk-bar button:hover,
+html[data-theme="light"] .bulk-bar button:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+
+/* Contacts: remove repeated "Сохранить" row buttons & prevent card clipping */
+.contacts-list .c-add {
+  display: none !important;
+}
+.contacts-card,
+.contacts-card .cc-scroll,
+.contacts-card .contacts-form,
+.contacts-card .cc-head,
+.contacts-card .cc-id,
+.contacts-card .cc-foot {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+.contacts-card {
+  overflow-x: hidden !important;
+}
+.contacts-card .cc-scroll {
+  overflow-x: hidden !important;
+  padding: 16px 18px !important;
+}
+.contacts-card .contacts-form input,
+.contacts-card .contacts-form textarea {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+.contacts-card .cc-foot {
+  flex-wrap: wrap !important;
+  padding: 10px 18px !important;
+  gap: 8px !important;
+  background: var(--rail) !important;
+}
+.contacts-card .cc-foot button {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+/* Calendar: fill available height (no bottom void) + balanced Sat/Sun tint */
+#calendar-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#calendar-view.hidden {
+  display: none !important;
+}
+.cal-body,
+.cal-main {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+.cal-grid {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  grid-auto-rows: minmax(0, 1fr) !important;
+  overflow: hidden !important;
+}
+.cal-grid .cal-cell {
+  min-height: 0 !important;
+  overflow: hidden;
+}
+.cal-grid .cal-cell:nth-child(7n+6),
+.cal-grid .cal-cell:nth-child(7n) {
+  background: var(--rail);
+}
+.cal-grid .cal-cell.sel:nth-child(7n+6),
+.cal-grid .cal-cell.sel:nth-child(7n) {
+  background: var(--sel);
+}
+.cal-side {
+  box-shadow: none !important;
+}
+
+
+/* =========================================================================
+   TASK-115: Persistent left rail (#workspace), single star & crisp typography
+   ========================================================================= */
+
+/* Higher-contrast light ink tokens & crisp font smoothing */
+html[data-theme="light"] {
+  --text-strong: #0b1220;
+  --text: #111827;
+  --text2: #334155;
+  --text3: #5b697e;
+  --stroke: #d7dde6;
+  --stroke2: #e6ebf1;
+  --ai-text: #1e293b;
+}
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Workspace row keeps #app-rail alive beside #app and #calendar-view */
+#workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+  position: relative;
+}
+#workspace > #app {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+#workspace > #calendar-view {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+body.settings-window #workspace,
+body.compose-window #workspace,
+body.contacts-window #workspace {
+  display: none !important;
+}
+body.reader-window #workspace {
+  display: flex !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+body.reader-window #workspace > #app-rail,
+body.reader-window #workspace > #calendar-view {
+  display: none !important;
+}
+body.main-window #workspace > #app-rail {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 44px;
+  flex: 0 0 44px;
+  padding: 10px 0;
+  background: var(--chrome);
+  border-right: 1px solid var(--stroke);
+  box-sizing: border-box;
+  z-index: 6;
+}
+#workspace > #app-rail .rail-btn.on::before {
+  left: -6px;
+}
+
+/* Titlebar brand & folder tree typography */
+.appname,
+html[data-theme="light"] .appname {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+  letter-spacing: -0.015em;
+}
+.acct-head .mail,
+html[data-theme="light"] .acct-head .mail {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.acct-head .badge,
+html[data-theme="light"] .acct-head .badge {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: var(--text2) !important;
+}
+.acct-folders li.folder,
+html[data-theme="light"] .acct-folders li.folder {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text2);
+}
+.acct-folders li.folder.unread,
+html[data-theme="light"] .acct-folders li.folder.unread {
+  font-weight: 600;
+  color: var(--text);
+}
+.acct-folders li.folder.selected,
+html[data-theme="light"] .acct-folders li.folder.selected {
+  font-weight: 700 !important;
+  color: var(--text-strong) !important;
+}
+.acct-folders li.folder .cnt,
+html[data-theme="light"] .acct-folders li.folder .cnt {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Message list header & group headers */
+#list-folder-title,
+html[data-theme="light"] #list-folder-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-strong);
+}
+#list-folder-sub,
+html[data-theme="light"] #list-folder-sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text3);
+}
+#messages li.group-head,
+html[data-theme="light"] #messages li.group-head {
+  background: var(--rail);
+  border-bottom: 1px solid var(--stroke);
+  padding: 6px 14px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text2);
+}
+#messages li.group-head .gr-title,
+html[data-theme="light"] #messages li.group-head .gr-title {
+  font-weight: 700;
+  color: var(--text2);
+}
+#messages li.group-head .cnt,
+html[data-theme="light"] #messages li.group-head .cnt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text3);
+}
+
+/* Single star under the date + crisp read vs unread visual hierarchy */
+#messages li.m-row,
+html[data-theme="light"] #messages li.m-row {
+  position: relative;
+  padding: 9px 12px 9px 14px !important;
+  border-bottom: 1px solid var(--stroke2) !important;
+}
+#messages li.m-row .meta,
+html[data-theme="light"] #messages li.m-row .meta {
+  order: -1;
+  margin-top: 0;
+  padding-right: 96px;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+#messages li.m-row .from,
+html[data-theme="light"] #messages li.m-row .from {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#messages li.m-row .l1,
+html[data-theme="light"] #messages li.m-row .l1 {
+  order: 0;
+  padding-right: 28px;
+  margin-top: 1px;
+  gap: 6px;
+}
+#messages li.m-row .subject,
+html[data-theme="light"] #messages li.m-row .subject {
+  font-size: 12.8px;
+  font-weight: 400;
+  color: var(--text2);
+}
+#messages li.m-row .m-ai,
+html[data-theme="light"] #messages li.m-row .m-ai {
+  order: 1;
+  font-size: 11.8px;
+  font-weight: 400;
+  color: var(--text3);
+  margin-top: 2px;
+  line-height: 1.38;
+  padding-right: 28px;
+}
+body:not(.dense-list) #messages li.m-row .m-time,
+html[data-theme="light"] body:not(.dense-list) #messages li.m-row .m-time {
+  position: absolute;
+  right: 12px;
+  top: 9px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text3);
+}
+
+/* Unread rows stand out unmistakably */
+#messages li.m-row.unread,
+html[data-theme="light"] #messages li.m-row.unread {
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+#messages li.m-row.unread .from,
+html[data-theme="light"] #messages li.m-row.unread .from {
+  font-weight: 700 !important;
+  color: var(--text-strong) !important;
+}
+#messages li.m-row.unread .subject,
+html[data-theme="light"] #messages li.m-row.unread .subject {
+  font-weight: 600 !important;
+  color: var(--text-strong) !important;
+}
+body:not(.dense-list) #messages li.m-row.unread .m-time,
+html[data-theme="light"] body:not(.dense-list) #messages li.m-row.unread .m-time {
+  font-weight: 600 !important;
+  color: var(--accent) !important;
+}
+
+/* Selected row keeps clear contrast */
+#messages li.m-row.active,
+#messages li.m-row.selected,
+#messages li.m-row.multi,
+html[data-theme="light"] #messages li.m-row.active,
+html[data-theme="light"] #messages li.m-row.selected,
+html[data-theme="light"] #messages li.m-row.multi {
+  background: var(--sel) !important;
+}
+#messages li.m-row.selected .subject,
+#messages li.m-row.multi .subject,
+html[data-theme="light"] #messages li.m-row.selected .subject,
+html[data-theme="light"] #messages li.m-row.multi .subject {
+  color: var(--text-strong) !important;
+  font-weight: 600;
+}
+
+/* Single star positioned cleanly under the date (no duplicate AI star!) */
+#messages li .star,
+html[data-theme="light"] #messages li .star {
+  display: none !important;
+}
+.ai-imp-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+html[data-theme="dark"] .ai-imp-mark {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+#messages li.m-row .flag-btn,
+html[data-theme="light"] #messages li.m-row .flag-btn {
+  top: 29px !important;
+  right: 10px !important;
+  left: auto !important;
+  transform: none !important;
+  opacity: 0.34;
+}
+#messages li.m-row .m-actions {
+  top: 6px;
+  right: 10px;
+}
+
+/* Reader pane typography & monochrome calendar icon on AI date link */
+.msg-subject,
+html[data-theme="light"] .msg-subject,
+body.reader-window .msg-subject {
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
+  color: var(--text-strong) !important;
+}
+#d-from.msg-from .msg-from-name,
+html[data-theme="light"] #d-from.msg-from .msg-from-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+#d-from.msg-from .msg-from-email,
+html[data-theme="light"] #d-from.msg-from .msg-from-email {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text3);
+}
+#ai-summary-text,
+html[data-theme="light"] #ai-summary-text {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+  line-height: 1.52;
+}
+.ai-date-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+}
+.ai-date-chip::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  flex: none;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+
+/* =========================================================================
+   TASK-116: 1:1 Compact Pro mockup parity — left-aligned search, exact
+   tokens/fonts/surfaces, rotating SVG chevrons, borderless filter tabs
+   ========================================================================= */
+
+/* Exact mockup design tokens (Light & Dark) */
+:root {
+  --font-ui: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Manrope", "Golos Text", system-ui, sans-serif;
+  --font-reading: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+
+  --chrome: #0f131a;
+  --rail: #141922;
+  --canvas: #181e28;
+  --surface1: #1c232f;
+  --surface2: #1f2734;
+  --hover: #222b39;
+  --sel: #1e2e47;
+  --stroke: #252e3c;
+  --stroke2: #202836;
+  --line: #252e3c;
+  --edge: #354155;
+  --field: #1c232f;
+  --panel: #141922;
+  --bg-app: #181e28;
+  --bg-card: #1c232f;
+  --bg-elev: #1f2734;
+  --bg-elev-solid: #1f2734;
+
+  --text-strong: #f2f5fa;
+  --text: #eaeff6;
+  --text2: #b1bdd0;
+  --text3: #7f8ea4;
+  --text-faint: #58667b;
+  --ai-text: #d7e0ec;
+
+  --accent: #5a96ec;
+  --accent-hover: #72a8f2;
+  --accent-ink: #0b1018;
+  --accent-soft: rgba(90, 150, 236, 0.16);
+  --accent-weak: rgba(90, 150, 236, 0.12);
+  --accent-weak-2: rgba(90, 150, 236, 0.18);
+  --accent-line: rgba(90, 150, 236, 0.34);
+
+  --danger: #f07171;
+  --warn: #f0b462;
+  --ok: #5bc486;
+  --titlebar-h: 38px;
+}
+
+html[data-theme="light"] {
+  --chrome: #eaeef3;
+  --rail: #f3f5f8;
+  --canvas: #ffffff;
+  --surface1: #f4f6f9;
+  --surface2: #f0f3f7;
+  --hover: #ecf0f5;
+  --sel: #e8f0fa;
+  --stroke: #dfe4ea;
+  --stroke2: #eaedf2;
+  --line: #dfe4ea;
+  --edge: #c5cdd8;
+  --field: #ffffff;
+  --panel: #f3f5f8;
+  --bg-app: #f3f5f8;
+  --bg-card: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-elev-solid: #ffffff;
+
+  --text-strong: #131922;
+  --text: #131922;
+  --text2: #3c4a5c;
+  --text3: #5f6e82;
+  --text-faint: #8d9bae;
+  --ai-text: #273244;
+
+  --accent: #1456a5;
+  --accent-hover: #0f4585;
+  --accent-soft: #e5eef9;
+  --accent-ink: #ffffff;
+  --accent-weak: rgba(20, 86, 165, 0.08);
+  --accent-weak-2: rgba(20, 86, 165, 0.13);
+  --accent-line: rgba(20, 86, 165, 0.28);
+
+  --danger: #b42318;
+  --warn: #9a4a06;
+  --ok: #067647;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-ui);
+}
+body {
+  background: var(--canvas);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ===== Titlebar: search firmly LEFT-ALIGNED right after POS Mail ===== */
+#titlebar,
+html[data-theme="light"] #titlebar {
+  height: 38px !important;
+  padding: 0 6px 0 12px !important;
+  gap: 0 !important;
+  background: var(--chrome) !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  justify-content: flex-start !important;
+}
+#titlebar .tb-left {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  gap: 9px !important;
+  padding-right: 0 !important;
+}
+#titlebar .appname,
+html[data-theme="light"] #titlebar .appname {
+  font-family: var(--font-display);
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+  color: var(--text) !important;
+}
+#titlebar .tb-find {
+  flex: 0 1 420px !important;
+  min-width: 190px !important;
+  max-width: 420px !important;
+  margin: 0 auto 0 18px !important;
+  justify-content: flex-start !important;
+}
+#titlebar .tb-find .tb-search {
+  flex: 1 1 auto !important;
+  max-width: 420px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+#titlebar .tb-search .search-field {
+  height: 27px !important;
+  padding: 0 4px 0 9px !important;
+  border: 1px solid var(--stroke) !important;
+  border-radius: 5px !important;
+  background: var(--field) !important;
+  box-shadow: none !important;
+}
+#titlebar .tb-search .search-field:focus-within {
+  border-color: var(--accent-line) !important;
+}
+#titlebar .tb-search .search-ic {
+  width: 13px !important;
+  height: 13px !important;
+  color: var(--text-faint) !important;
+}
+#titlebar .tb-search #search-box {
+  height: 25px !important;
+  font-size: 12.5px !important;
+  color: var(--text) !important;
+}
+#titlebar .tb-search #search-box::placeholder {
+  color: var(--text-faint) !important;
+}
+#scope-btn,
+html[data-theme="light"] #scope-btn {
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--text3) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  padding: 2px 6px !important;
+  height: 20px !important;
+}
+#scope-btn:hover,
+#scope-btn.all {
+  background: var(--hover) !important;
+  color: var(--accent) !important;
+}
+#titlebar .tb-btns {
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+  gap: 2px !important;
+}
+#titlebar .tb-btns button {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 4px !important;
+  color: var(--text2) !important;
+}
+#titlebar .tb-btns button:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+#titlebar #win-close:hover {
+  background: var(--danger) !important;
+  color: #ffffff !important;
+}
+
+/* ===== Left 44px rail: exact mockup active pill ===== */
+body.main-window #workspace > #app-rail {
+  width: 44px !important;
+  flex: 0 0 44px !important;
+  background: var(--chrome) !important;
+  border-right: 1px solid var(--stroke) !important;
+  padding: 10px 0 !important;
+  gap: 6px !important;
+}
+#workspace > #app-rail .rail-btn {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 5px !important;
+  color: var(--text3) !important;
+  background: transparent !important;
+}
+#workspace > #app-rail .rail-btn svg {
+  width: 15.5px !important;
+  height: 15.5px !important;
+}
+#workspace > #app-rail .rail-btn:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+#workspace > #app-rail .rail-btn.on {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+#workspace > #app-rail .rail-btn.on::before {
+  display: none !important;
+}
+
+/* ===== Crisp rotating Lucide SVG chevrons everywhere ===== */
+.ui-chevron,
+html[data-theme="light"] .acct-head .caret.ui-chevron,
+#messages li.group-head .gr-caret.ui-chevron,
+#messages li .folder-caret.ui-chevron,
+.acct-head .caret.ui-chevron,
+.folder-caret.ui-chevron {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 13px !important;
+  height: 13px !important;
+  flex: 0 0 13px !important;
+  color: var(--text-faint) !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  transition: transform 150ms cubic-bezier(0.22, 0.61, 0.36, 1), color 120ms ease;
+  transform: rotate(0deg);
+}
+.ui-chevron svg {
+  width: 12.5px !important;
+  height: 12.5px !important;
+  display: block;
+}
+.ui-chevron.open {
+  transform: rotate(90deg) !important;
+}
+.acct-head:hover .ui-chevron,
+.folder:hover .ui-chevron,
+li.group-head:hover .ui-chevron {
+  color: var(--text2) !important;
+}
+
+/* ===== Sidebar (#folder-tree): exact mockup density & calm hairlines ===== */
+#folder-tree,
+html[data-theme="light"] #folder-tree {
+  background: var(--rail) !important;
+  border-right: 1px solid var(--stroke) !important;
+  padding: 0 !important;
+}
+#folder-tree .compose-row {
+  padding: 10px 10px 8px !important;
+  gap: 6px !important;
+  margin: 0 !important;
+}
+#folder-tree .compose-row .btn-new,
+html[data-theme="light"] #folder-tree .compose-row .btn-new {
+  height: 32px !important;
+  border-radius: 5px !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  border: 0 !important;
+}
+#folder-tree .compose-row .btn-new:hover {
+  background: var(--accent-hover) !important;
+}
+#folder-tree .compose-row .btn-check,
+#folder-tree .compose-row .pane-fold.inline-fold {
+  height: 32px !important;
+  width: 30px !important;
+  border-radius: 5px !important;
+  border: 1px solid var(--stroke) !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+}
+#folder-tree .compose-row .pane-fold.inline-fold {
+  border-color: transparent !important;
+  width: 24px !important;
+}
+#folder-tree .compose-row .btn-check:hover,
+#folder-tree .compose-row .pane-fold.inline-fold:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+#folder-tree .folders-scroll {
+  padding: 0 6px 10px !important;
+}
+html[data-theme="light"] #folder-list li.acct,
+#folder-list li.acct {
+  padding: 0 !important;
+  margin-bottom: 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+.acct-head,
+html[data-theme="light"] .acct-head {
+  height: 30px;
+  padding: 0 8px !important;
+  border-radius: 4px !important;
+  gap: 5px !important;
+  background: transparent !important;
+}
+.acct-head:hover,
+html[data-theme="light"] .acct-head:hover {
+  background: var(--hover) !important;
+}
+.acct-head.active,
+html[data-theme="light"] .acct-head.active {
+  background: transparent !important;
+}
+.acct-head .stripe {
+  width: 2px !important;
+  height: 12px !important;
+  border-radius: 2px !important;
+  opacity: 0.72;
+}
+.acct-head .mail,
+html[data-theme="light"] .acct-head .mail {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--text) !important;
+}
+.acct-head .badge,
+html[data-theme="light"] .acct-head .badge {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: var(--text3) !important;
+}
+.acct-folders li.folder,
+html[data-theme="light"] .acct-folders li.folder {
+  height: 28px !important;
+  padding: 0 8px 0 22px !important;
+  border-radius: 4px !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--text2) !important;
+  gap: 7px !important;
+  box-shadow: none !important;
+}
+.acct-folders li.folder:hover,
+html[data-theme="light"] .acct-folders li.folder:hover {
+  background: var(--hover) !important;
+}
+.acct-folders li.folder.selected,
+html[data-theme="light"] .acct-folders li.folder.selected {
+  background: var(--sel) !important;
+  color: var(--text) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+.acct-folders li.folder.selected .ic {
+  color: var(--accent) !important;
+}
+.acct-folders li.folder .ic {
+  color: var(--text3);
+}
+.acct-folders li.folder.unread .cnt,
+html[data-theme="light"] .acct-folders li.folder.unread .cnt {
+  color: var(--text3) !important;
+  font-weight: 400 !important;
+}
+.acct-folders li.folder.selected.unread .cnt,
+html[data-theme="light"] .acct-folders li.folder.selected.unread .cnt {
+  color: var(--accent) !important;
+  font-weight: 600 !important;
+}
+#folder-tree .folders-foot {
+  margin: 0 !important;
+  padding: 8px !important;
+  border-top: 1px solid var(--stroke) !important;
+}
+#folder-tree .folders-foot .add-account,
+html[data-theme="light"] #folder-tree .folders-foot .add-account {
+  justify-content: flex-start !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  height: 30px !important;
+  padding: 0 8px !important;
+}
+#folder-tree .folders-foot .add-account:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+
+/* ===== Message list header & borderless flat filter tabs ===== */
+#message-list .list-head,
+html[data-theme="light"] #message-list .list-head {
+  margin: 0 !important;
+  padding: 10px 14px 8px !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  background: var(--canvas) !important;
+}
+#list-folder-title,
+html[data-theme="light"] #list-folder-title {
+  font-family: var(--font-display) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--text) !important;
+}
+#list-folder-sub,
+html[data-theme="light"] #list-folder-sub {
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: var(--text3) !important;
+}
+.filter-row {
+  gap: 2px !important;
+  margin-top: 6px !important;
+}
+.fchip,
+html[data-theme="light"] .fchip {
+  height: 24px !important;
+  padding: 0 9px !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--text3) !important;
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+}
+.fchip:hover,
+html[data-theme="light"] .fchip:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+.fchip.active,
+html[data-theme="light"] .fchip.active {
+  background: var(--surface1) !important;
+  color: var(--text) !important;
+  font-weight: 600 !important;
+}
+
+/* Group headers matching mockup sticky rails */
+#messages li.group-head,
+html[data-theme="light"] #messages li.group-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--rail) !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  padding: 5px 14px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: var(--text3) !important;
+  gap: 6px !important;
+}
+#messages li.group-head .gr-title,
+html[data-theme="light"] #messages li.group-head .gr-title {
+  font-weight: 600 !important;
+  color: var(--text3) !important;
+}
+#messages li.group-head .cnt,
+html[data-theme="light"] #messages li.group-head .cnt {
+  margin-left: auto;
+  font-size: 10.5px !important;
+  font-weight: 400 !important;
+  color: var(--text-faint) !important;
+}
+
+/* Message rows matching mockup 1:1 weights & colors */
+#messages li.m-row,
+html[data-theme="light"] #messages li.m-row {
+  background: var(--canvas) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--stroke) !important;
+  padding: 9px 14px !important;
+  box-shadow: none !important;
+}
+#messages li.m-row:hover,
+html[data-theme="light"] #messages li.m-row:hover {
+  background: var(--hover) !important;
+}
+#messages li.m-row.active,
+#messages li.m-row.selected,
+#messages li.m-row.multi,
+html[data-theme="light"] #messages li.m-row.active,
+html[data-theme="light"] #messages li.m-row.selected,
+html[data-theme="light"] #messages li.m-row.multi {
+  background: var(--sel) !important;
+}
+#messages li.m-row .from,
+html[data-theme="light"] #messages li.m-row .from {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: var(--text) !important;
+}
+#messages li.m-row .subject,
+html[data-theme="light"] #messages li.m-row .subject {
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  color: var(--text2) !important;
+}
+#messages li.m-row .m-ai,
+html[data-theme="light"] #messages li.m-row .m-ai {
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: var(--text3) !important;
+  line-height: 1.38 !important;
+}
+#messages li.m-row.unread,
+html[data-theme="light"] #messages li.m-row.unread {
+  box-shadow: inset 2px 0 0 var(--accent) !important;
+}
+#messages li.m-row.unread .from,
+html[data-theme="light"] #messages li.m-row.unread .from {
+  font-weight: 700 !important;
+  color: var(--text-strong) !important;
+}
+#messages li.m-row.unread .subject,
+html[data-theme="light"] #messages li.m-row.unread .subject {
+  font-weight: 600 !important;
+  color: var(--text-strong) !important;
+}
+body:not(.dense-list) #messages li.m-row.unread .m-time,
+html[data-theme="light"] body:not(.dense-list) #messages li.m-row.unread .m-time {
+  color: var(--accent) !important;
+  font-weight: 500 !important;
+}
+
+/* Remove thick splitter gaps between panes */
+.splitter-v {
+  width: 4px !important;
+  margin: 0 -2px;
+  z-index: 4;
+  background: transparent;
+}
+#message-list,
+html[data-theme="light"] #message-list {
+  border-right: 1px solid var(--stroke) !important;
+  background: var(--canvas) !important;
+}
+#message-view,
+html[data-theme="light"] #message-view {
+  background: var(--canvas) !important;
+}
+
+/* Clean reader pane header, toolbar, and AI surface */
+.msg-head {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--stroke);
+}
+.msg-subject,
+html[data-theme="light"] .msg-subject,
+body.reader-window .msg-subject {
+  font-family: var(--font-display) !important;
+  font-size: 19px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  line-height: 1.28 !important;
+  color: var(--text) !important;
+}
+#d-from.msg-from .msg-from-name {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--text) !important;
+}
+#d-from.msg-from .msg-from-email {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--text3) !important;
+}
+.msg-actions {
+  gap: 2px !important;
+  margin-top: 8px !important;
+}
+.msg-actions button {
+  height: 28px !important;
+  padding: 0 9px !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+.msg-actions button:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+.msg-actions #reply-btn,
+html[data-theme="light"] .msg-actions #reply-btn {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  font-weight: 500 !important;
+  padding: 0 12px !important;
+}
+.msg-actions #reply-btn:hover {
+  background: var(--accent-hover) !important;
+}
+.act-sep {
+  background: var(--stroke) !important;
+  height: 16px !important;
+  margin: 0 4px !important;
+}
+#ai-summary,
+.ai-summary {
+  background: var(--surface1) !important;
+  border: 1px solid var(--stroke) !important;
+  border-radius: 6px !important;
+  padding: 12px 14px !important;
+}
+#ai-summary-text,
+html[data-theme="light"] #ai-summary-text {
+  font-size: 13px !important;
+  color: var(--text) !important;
+  line-height: 1.5 !important;
+}
+.ai-actions {
+  border-top: 1px solid var(--stroke) !important;
+}
+
+
+/* =========================================================================
+   TASK-117: Distinct hover vs selected rows, quick density toggle,
+   hide "+ Добавить ящик" on main sidebar
+   ========================================================================= */
+
+/* Hide "+ Добавить ящик" from main sidebar (still available in Settings) */
+#folder-tree .folders-foot {
+  display: none !important;
+}
+
+/* Quick density toggle button active state */
+#density-toggle.active {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+
+/* Clear unmistakable separation between mouse :hover and active .selected row */
+#messages li.m-row:hover,
+html[data-theme="light"] #messages li.m-row:hover {
+  background: rgba(15, 23, 42, 0.035) !important;
+}
+html[data-theme="dark"] #messages li.m-row:hover {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+#messages li.m-row.active,
+#messages li.m-row.selected,
+#messages li.m-row.multi,
+#messages li.m-row.active:hover,
+#messages li.m-row.selected:hover,
+#messages li.m-row.multi:hover,
+html[data-theme="light"] #messages li.m-row.active,
+html[data-theme="light"] #messages li.m-row.selected,
+html[data-theme="light"] #messages li.m-row.multi,
+html[data-theme="light"] #messages li.m-row.active:hover,
+html[data-theme="light"] #messages li.m-row.selected:hover,
+html[data-theme="light"] #messages li.m-row.multi:hover {
+  background: #e1ecfc !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+html[data-theme="dark"] #messages li.m-row.active,
+html[data-theme="dark"] #messages li.m-row.selected,
+html[data-theme="dark"] #messages li.m-row.multi,
+html[data-theme="dark"] #messages li.m-row.active:hover,
+html[data-theme="dark"] #messages li.m-row.selected:hover,
+html[data-theme="dark"] #messages li.m-row.multi:hover {
+  background: #1e3252 !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+/* =========================================================================
+   TASK-118: Dense List E3 (2 compact lines, 42px) with visible <email>
+   Row 1: [dot?] Sender <email>                         [clip?] Date
+   Row 2: [cat-dot?] Subject (full width)         Category label  [star]
+   ========================================================================= */
+
+/* Hide return email inline span outside dense mode to preserve normal cards */
+body:not(.dense-list) #messages li.m-row .from-addr {
+  display: none !important;
+}
+
+body.dense-list #messages li.m-row[hidden] {
+  display: none !important;
+}
+
+body.dense-list #messages li.m-row,
+html[data-theme="light"] body.dense-list #messages li.m-row,
+html[data-theme="dark"] body.dense-list #messages li.m-row {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: stretch !important;
+  gap: 2px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 12px 0 14px !important;
+  box-sizing: border-box !important;
+}
+
+/* Allow expanded inline reply box to grow naturally */
+body.dense-list #messages li.m-row:has(.inline-reply) {
+  height: auto !important;
+  padding-top: 6px !important;
+  padding-bottom: 8px !important;
+}
+
+/* Row 1: sender name + <email> */
+body.dense-list #messages li.m-row .meta,
+html[data-theme="light"] body.dense-list #messages li.m-row .meta,
+html[data-theme="dark"] body.dense-list #messages li.m-row .meta {
+  order: -1 !important;
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 76px 0 0 !important;
+  line-height: 17px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+body.dense-list #messages li.m-row:has(.clip) .meta,
+html[data-theme="light"] body.dense-list #messages li.m-row:has(.clip) .meta,
+html[data-theme="dark"] body.dense-list #messages li.m-row:has(.clip) .meta {
+  padding-right: 94px !important;
+}
+
+/* Unread 6px accent dot inline before sender on Row 1 */
+body.dense-list #messages li.m-row.unread .meta::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 6px;
+  align-self: center;
+}
+
+body.dense-list #messages li.m-row .from,
+html[data-theme="light"] body.dense-list #messages li.m-row .from,
+html[data-theme="dark"] body.dense-list #messages li.m-row .from {
+  font-size: 12.3px !important;
+  font-weight: 500 !important;
+  color: var(--text) !important;
+  flex: 0 1 auto !important;
+  max-width: 185px !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+body.dense-list #messages li.m-row .from:only-child,
+body.dense-list #messages li.m-row .from.full-raw {
+  flex: 1 1 auto !important;
+  max-width: none !important;
+}
+
+body.dense-list #messages li.m-row.unread .from,
+html[data-theme="light"] body.dense-list #messages li.m-row.unread .from,
+html[data-theme="dark"] body.dense-list #messages li.m-row.unread .from {
+  font-weight: 700 !important;
+  color: var(--text-strong) !important;
+}
+
+body.dense-list #messages li.m-row .from-addr {
+  display: inline-block !important;
+  font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace !important;
+  font-size: 10.8px !important;
+  font-weight: 400 !important;
+  color: var(--text3) !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* Row 2: [cat-dot] Subject ... Category [star] */
+body.dense-list #messages li.m-row .l1,
+html[data-theme="light"] body.dense-list #messages li.m-row .l1,
+html[data-theme="dark"] body.dense-list #messages li.m-row .l1 {
+  order: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 26px 0 0 !important;
+  line-height: 17px !important;
+  box-sizing: border-box !important;
+}
+
+body.dense-list #messages li.m-row .l1.has-cat::before {
+  content: "";
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 2px;
+  background: var(--cat-dot, var(--text3));
+  flex: 0 0 5.5px;
+  order: 0;
+}
+
+body.dense-list #messages li.m-row .subject,
+html[data-theme="light"] body.dense-list #messages li.m-row .subject,
+html[data-theme="dark"] body.dense-list #messages li.m-row .subject {
+  order: 1 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--text2) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+body.dense-list #messages li.m-row.unread .subject,
+html[data-theme="light"] body.dense-list #messages li.m-row.unread .subject,
+html[data-theme="dark"] body.dense-list #messages li.m-row.unread .subject {
+  font-weight: 600 !important;
+  color: var(--text-strong) !important;
+}
+
+body.dense-list #messages li.m-row .ai-imp-mark {
+  order: 2 !important;
+  flex: 0 0 auto !important;
+}
+
+body.dense-list #messages li.m-row .thread-badge {
+  order: 3 !important;
+  flex: 0 0 auto !important;
+}
+
+/* Move category label to right side of Row 2 without duplicate square */
+body.dense-list #messages li.m-row .cat,
+html[data-theme="light"] body.dense-list #messages li.m-row .cat,
+html[data-theme="dark"] body.dense-list #messages li.m-row .cat {
+  order: 4 !important;
+  flex: 0 0 auto !important;
+  padding: 0 !important;
+  margin: 0 0 0 4px !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--cat-dot, var(--text3)) !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  line-height: 15px !important;
+  letter-spacing: 0 !important;
+  max-width: 112px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+body.dense-list #messages li.m-row .cat::before {
+  display: none !important;
+}
+
+/* Hide summary snippet line in dense E3 mode */
+body.dense-list #messages li.m-row .m-ai,
+html[data-theme="light"] body.dense-list #messages li.m-row .m-ai,
+html[data-theme="dark"] body.dense-list #messages li.m-row .m-ai {
+  display: none !important;
+}
+
+/* Right edge Row 1: attachment clip + date */
+body.dense-list #messages li.m-row .m-time,
+html[data-theme="light"] body.dense-list #messages li.m-row .m-time,
+html[data-theme="dark"] body.dense-list #messages li.m-row .m-time {
+  position: absolute !important;
+  right: 12px !important;
+  top: 4px !important;
+  margin: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  line-height: 16px !important;
+  color: var(--text3) !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+}
+
+body.dense-list #messages li.m-row.unread .m-time,
+html[data-theme="light"] body.dense-list #messages li.m-row.unread .m-time,
+html[data-theme="dark"] body.dense-list #messages li.m-row.unread .m-time {
+  font-weight: 600 !important;
+  color: var(--accent) !important;
+}
+
+body.dense-list #messages li.m-row .m-time .dot {
+  display: none !important;
+}
+
+body.dense-list #messages li.m-row .m-time .clip svg {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+/* Right edge Row 2: star button aligned cleanly with subject line */
+body.dense-list #messages li.m-row .flag-btn,
+html[data-theme="light"] body.dense-list #messages li.m-row .flag-btn,
+html[data-theme="dark"] body.dense-list #messages li.m-row .flag-btn {
+  position: absolute !important;
+  right: 10px !important;
+  left: auto !important;
+  top: 22px !important;
+  transform: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0.36;
+}
+
+body.dense-list #messages li.m-row .flag-btn svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+body.dense-list #messages li.m-row.unread,
+html[data-theme="light"] body.dense-list #messages li.m-row.unread,
+html[data-theme="dark"] body.dense-list #messages li.m-row.unread {
+  box-shadow: inset 2px 0 0 var(--accent) !important;
+}
+
+body.dense-list #messages li.m-row.active,
+body.dense-list #messages li.m-row.selected,
+body.dense-list #messages li.m-row.multi,
+html[data-theme="light"] body.dense-list #messages li.m-row.active,
+html[data-theme="light"] body.dense-list #messages li.m-row.selected,
+html[data-theme="light"] body.dense-list #messages li.m-row.multi,
+html[data-theme="dark"] body.dense-list #messages li.m-row.active,
+html[data-theme="dark"] body.dense-list #messages li.m-row.selected,
+html[data-theme="dark"] body.dense-list #messages li.m-row.multi {
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+/* =========================================================================
+   TASK-119: Clean collapsed panels, Contacts overflow fix, distinct
+   multi-select vs active row, compact reading toolbar & attachments
+   ========================================================================= */
+
+/* 1. Collapsed panels: ID selectors previously beat .pane.strip .pane-content! */
+#folder-tree.strip .pane-head,
+#folder-tree.strip .pane-content,
+#message-list.strip .pane-head,
+#message-list.strip .pane-content,
+#message-view.strip .pane-head,
+#message-view.strip .pane-content,
+#folder-tree.plate .pane-content,
+#message-list.plate .pane-content,
+#message-view.plate .pane-content {
+  display: none !important;
+}
+
+#folder-tree.strip,
+#message-list.strip,
+#message-view.strip {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  padding: 8px 0 !important;
+  gap: 8px !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  flex: 0 0 38px !important;
+  overflow: hidden !important;
+  background: var(--rail) !important;
+  border-right: 1px solid var(--stroke) !important;
+  cursor: pointer;
+}
+
+#message-view.strip {
+  border-right: 0 !important;
+  border-left: 1px solid var(--stroke) !important;
+}
+
+#folder-tree.strip .pane-expand,
+#message-list.strip .pane-expand,
+#message-view.strip .pane-expand {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 28px !important;
+  height: auto !important;
+  min-height: 28px !important;
+  padding: 5px 0 8px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+}
+
+#folder-tree.strip .pane-expand:hover,
+#message-list.strip .pane-expand:hover,
+#message-view.strip .pane-expand:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+
+#folder-tree.strip .pane-expand::after,
+#message-list.strip .pane-expand::after,
+#message-view.strip .pane-expand::after {
+  content: attr(data-label);
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text3);
+  white-space: nowrap;
+}
+
+/* 2. Contacts window: prevent long email addresses from pushing card off-screen */
+body.contacts-window .contacts-shell {
+  min-width: 0 !important;
+  grid-template-columns: var(--c-left, 150px) 5px minmax(0, 1fr) 5px var(--c-right, 260px) !important;
+}
+
+.contacts-groups-pane,
+.contacts-list-pane,
+.contacts-card {
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+.contacts-list-pane {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.contacts-list li,
+.contacts-list .c-info {
+  min-width: 0 !important;
+}
+
+.contacts-list .c-name,
+.contacts-list .c-mail {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.contacts-card .cc-id h3 {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.contacts-card .cc-foot {
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  padding: 10px 14px !important;
+}
+
+.contacts-card .cc-foot #contact-delete {
+  margin-right: auto !important;
+}
+
+/* 3. Distinct multi-select (.multi) vs currently open email (.selected / .active) */
+#messages li.m-row.multi,
+#messages li.m-row.multi:hover,
+html[data-theme="light"] #messages li.m-row.multi,
+html[data-theme="light"] #messages li.m-row.multi:hover {
+  background: rgba(20, 86, 165, 0.075) !important;
+  box-shadow: inset 2px 0 0 rgba(20, 86, 165, 0.4) !important;
+}
+
+html[data-theme="dark"] #messages li.m-row.multi,
+html[data-theme="dark"] #messages li.m-row.multi:hover {
+  background: rgba(96, 165, 250, 0.11) !important;
+  box-shadow: inset 2px 0 0 rgba(96, 165, 250, 0.45) !important;
+}
+
+#messages li.m-row.active,
+#messages li.m-row.selected,
+#messages li.m-row.active.multi,
+#messages li.m-row.selected.multi,
+#messages li.m-row.active:hover,
+#messages li.m-row.selected:hover,
+html[data-theme="light"] #messages li.m-row.active,
+html[data-theme="light"] #messages li.m-row.selected,
+html[data-theme="light"] #messages li.m-row.active.multi,
+html[data-theme="light"] #messages li.m-row.selected.multi,
+html[data-theme="light"] #messages li.m-row.active:hover,
+html[data-theme="light"] #messages li.m-row.selected:hover {
+  background: #e1ecfc !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+html[data-theme="dark"] #messages li.m-row.active,
+html[data-theme="dark"] #messages li.m-row.selected,
+html[data-theme="dark"] #messages li.m-row.active.multi,
+html[data-theme="dark"] #messages li.m-row.selected.multi,
+html[data-theme="dark"] #messages li.m-row.active:hover,
+html[data-theme="dark"] #messages li.m-row.selected:hover {
+  background: #1e3252 !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+/* 4. Compact reading toolbar & non-clipped bottom attachments bar */
+#message-view .msg-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 2px 3px !important;
+  margin-top: 6px !important;
+}
+
+#message-view .msg-actions button {
+  height: 26px !important;
+  padding: 0 7px !important;
+  font-size: 11.8px !important;
+  white-space: nowrap !important;
+}
+
+#message-view #reply-btn,
+html[data-theme="light"] #message-view #reply-btn {
+  padding: 0 10px !important;
+}
+
+#message-view #body-frame {
+  flex: 1 1 auto !important;
+  min-height: 120px !important;
+}
+
+#message-view #body-attachments {
+  flex: 0 0 auto !important;
+  max-height: 120px !important;
+  overflow-y: auto !important;
+  margin-top: 8px !important;
+  padding: 8px 0 2px !important;
+  border-top: 1px solid var(--stroke2) !important;
+}
+
+/* ===== TASK-120..123: Icons, Sticky Header, Command Palette, Shortcuts, Search History, Smart Feed, Conversation Strip, Recipient Chips ===== */
+
+.ui-ic {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+#empty-trash,
+.ai-title,
+.tr-title,
+.cal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#theme-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+/* Rail badge on Smart Feed button */
+#app-rail .rail-btn {
+  position: relative;
+}
+#app-rail .rail-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--bg-app);
+}
+#app-rail .rail-badge.hidden {
+  display: none;
+}
+
+/* Sticky reading pane header */
+#message-view .msg-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--bg-app);
+}
+html[data-theme="light"] #message-view .msg-head,
+html[data-theme="light"] body.reader-window #message-view .msg-head {
+  background: #ffffff;
+}
+body.reader-window #message-view .msg-head {
+  background: var(--bg-elev-solid);
+  padding-top: 8px;
+}
+
+/* Ensure views toggle cleanly inside #workspace */
+#app.hidden,
+#workspace > #app.hidden,
+#calendar-view.hidden,
+#smart-feed-view.hidden {
+  display: none !important;
+}
+
+/* Search history dropdown */
+.search-field {
+  position: relative;
+}
+.search-history {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 120;
+  background: var(--bg-elev-solid);
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  box-shadow: var(--shadow-menu);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.search-history.hidden {
+  display: none;
+}
+.sh-head {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text3);
+  padding: 4px 8px 2px;
+}
+.sh-item {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sh-item:hover {
+  background: var(--hover);
+}
+.sh-hint {
+  color: var(--text2);
+}
+.sh-tok {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface1);
+  border: 1px solid var(--stroke);
+  color: var(--accent);
+}
+
+/* Command Palette & Shortcuts Help Modal */
+.cmd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  background: var(--bg-scrim);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: min(14vh, 110px);
+}
+.cmd-overlay.hidden {
+  display: none;
+}
+.cmd-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(72vh, 520px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elev-solid);
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  color: var(--text);
+}
+html[data-theme="light"] .cmd-dialog {
+  background: #ffffff;
+}
+.cmd-in {
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  background: transparent;
+  color: var(--text-strong);
+  font-size: 14px;
+  padding: 12px 14px;
+  outline: none;
+  font-family: inherit;
+}
+.cmd-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 6px;
+}
+.cmd-group {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text3);
+  padding: 8px 8px 3px;
+}
+.cmd-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+}
+.cmd-item.active,
+.cmd-item:hover {
+  background: var(--accent-weak);
+  color: var(--text-strong);
+}
+.cmd-hint {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--text3);
+  padding: 1px 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--surface1);
+}
+.cmd-empty {
+  padding: 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text2);
+}
+.cmd-foot {
+  border-top: 1px solid var(--stroke);
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--text3);
+  display: flex;
+  gap: 14px;
+}
+
+.shortcuts-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--stroke);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dlg-x {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text2);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+.dlg-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.shortcuts-grid {
+  padding: 10px 14px 14px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  overflow-y: auto;
+}
+.sc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--stroke2);
+  font-size: 12.5px;
+}
+.sc-row:last-child {
+  border-bottom: 0;
+}
+.sc-key {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface1);
+  border: 1px solid var(--stroke);
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+.sc-desc {
+  color: var(--text2);
+  text-align: right;
+}
+
+/* Conversation strip */
+.conv-strip {
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--panel);
+  margin: 0 0 6px;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.conv-strip.hidden {
+  display: none;
+}
+.conv-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.conv-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.conv-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--stroke2);
+  max-height: 160px;
+  overflow-y: auto;
+}
+.conv-item {
+  border: 0;
+  border-bottom: 1px solid var(--stroke2);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  padding: 6px 10px;
+  display: grid;
+  grid-template-columns: minmax(110px, 180px) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+}
+.conv-item:last-child {
+  border-bottom: 0;
+}
+.conv-item:hover {
+  background: var(--hover);
+}
+.conv-item.current {
+  background: var(--accent-weak);
+  font-weight: 600;
+}
+.conv-from,
+.conv-subj {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conv-subj {
+  color: var(--text2);
+}
+.conv-date {
+  color: var(--text3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Compose recipient chips */
+.rcpt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 0 5px;
+}
+.rcpt-chips.hidden {
+  display: none;
+}
+.rcpt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 260px;
+  padding: 2px 6px 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  background: var(--accent-weak);
+  border: 1px solid var(--accent-line);
+  color: var(--text-strong);
+}
+.rcpt-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rcpt-chip.unknown {
+  background: var(--surface1);
+  border-color: var(--stroke);
+  color: var(--text);
+}
+.rcpt-chip.invalid {
+  background: rgba(220, 70, 60, 0.12);
+  border-color: rgba(220, 70, 60, 0.5);
+  color: var(--danger);
+}
+.rcpt-rm {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+  opacity: 0.72;
+}
+.rcpt-rm:hover {
+  opacity: 1;
+}
+
+/* Compose attachment total size indicator */
+.attach-summary {
+  width: 100%;
+  font-size: 11px;
+  color: var(--text2);
+  padding: 2px 2px 0;
+}
+.attach-summary.warn {
+  color: #b45309;
+  font-weight: 600;
+}
+html[data-theme="dark"] .attach-summary.warn {
+  color: #fbbf24;
+}
+
+/* Smart Feed view */
+#smart-feed-view {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  gap: 10px;
+  background: var(--bg-app);
+  color: var(--text);
+  overflow: hidden;
+}
+.sf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sf-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.sf-head-left h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.sf-digest {
+  font-size: 12px;
+  color: var(--text2);
+}
+.sf-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sf-unanalyzed {
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface1);
+  border: 1px solid var(--stroke);
+  color: var(--text2);
+}
+.sf-unanalyzed.hidden {
+  display: none;
+}
+.sf-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--stroke);
+}
+.sf-chip {
+  border: 1px solid var(--stroke);
+  background: var(--field);
+  color: var(--text2);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sf-chip:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sf-chip.on {
+  background: var(--accent-weak);
+  border-color: var(--accent-line);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.sf-cnt {
+  font-size: 11px;
+  color: var(--text3);
+  font-variant-numeric: tabular-nums;
+}
+.sf-chip.on .sf-cnt {
+  color: var(--accent);
+}
+.sf-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  overflow: hidden;
+}
+.sf-list {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+.sf-card {
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  background: var(--bg-card);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+.sf-card:hover {
+  border-color: var(--accent-line);
+}
+.sf-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+.sf-c-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.sf-c-from {
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sf-c-acc {
+  font-size: 11px;
+  color: var(--text3);
+  white-space: nowrap;
+}
+.sf-imp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: rgba(220, 70, 60, 0.14);
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 700;
+}
+.sf-sp {
+  flex: 1 1 auto;
+}
+.sf-c-date {
+  font-size: 11px;
+  color: var(--text3);
+  white-space: nowrap;
+}
+.sf-c-subj {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sf-c-sum {
+  font-size: 12px;
+  color: var(--text2);
+  line-height: 1.4;
+}
+.sf-c-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.sf-due {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface1);
+  border: 1px solid var(--stroke);
+  color: var(--accent);
+}
+.sf-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--stroke);
+  background: var(--field);
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sf-btn:hover {
+  background: var(--hover);
+}
+.sf-btn.sf-pri {
+  background: #1d5bb8;
+  border-color: #1d5bb8;
+  color: #ffffff;
+}
+.sf-btn.sf-pri:hover {
+  background: #174b9a;
+}
+.sf-btn.sf-ghost {
+  background: transparent;
+  color: var(--text2);
+}
+.sf-noise-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  font-size: 12px;
+  color: var(--text2);
+}
+.sf-empty {
+  padding: 36px 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text2);
+}
+.sf-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+.sf-task.done .sf-task-text {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.sf-task-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+}
+.sf-task-text {
+  font-size: 13px;
+  color: var(--text-strong);
+}
+.sf-task-meta {
+  font-size: 11.5px;
+  color: var(--text2);
+  margin-top: 2px;
+}
+.sf-preview {
+  flex: 0 0 min(42%, 480px);
+  min-width: 280px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sf-preview.hidden {
+  display: none;
+}
+.sf-pv-head {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--stroke);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sf-pv-subj {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.sf-pv-meta {
+  font-size: 11.5px;
+  color: var(--text2);
+}
+.sf-pv-acts {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sf-pv-ai {
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--panel);
+  border-bottom: 1px solid var(--stroke2);
+}
+.sf-pv-body {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+}

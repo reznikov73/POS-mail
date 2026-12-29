@@ -292,6 +292,33 @@ pub struct AnalysisEntry {
 }
 
 /// ИИ-разбор письма: кэш -> GigaChat (TASK-010).
+/// Не даём ИИ вырывать в «Важное» обычные рассылки/вебинары по явным правилам категорий,
+/// если тема письма не содержит признаков срочности (TASK-119).
+fn should_downgrade_rule_importance(cat: &str, subject: &str) -> bool {
+    let cat_low = cat.trim().to_lowercase();
+    let keep_category_high = matches!(
+        cat_low.as_str(),
+        "важное" | "клиент" | "госорган" | "финансы" | "личное" | "осторожно"
+    );
+    if keep_category_high {
+        return false;
+    }
+    let subj_low = subject.to_lowercase();
+    let urgent_keywords = [
+        "договор",
+        "приостанов",
+        "блокиров",
+        "счет",
+        "счёт",
+        "оплат",
+        "требован",
+        "штраф",
+        "замен",
+        "срок",
+    ];
+    !urgent_keywords.iter().any(|k| subj_low.contains(k))
+}
+
 #[tauri::command]
 pub async fn analyze_message(
     folder: String,
@@ -310,10 +337,13 @@ pub async fn analyze_message(
             return Err("в письме нет текста для разбора".to_string());
         }
         let st = settings::load();
-        let prompt = st.analysis_prompt(&subject, &ai::gigachat::truncate_input(&body_text));
+        let prompt = st.analysis_prompt(&from, &subject, &ai::gigachat::truncate_input(&body_text));
         let mut analysis = ai::gigachat::analyze_with(&prompt).map_err(|e| e.to_string())?;
-        // Правило категории важнее ответа модели — TASK-020.
+        // Правило категории важнее ответа модели — TASK-020 / TASK-119.
         if let Some(cat) = st.match_category(&from, &subject) {
+            if analysis.importance == "высокая" && should_downgrade_rule_importance(&cat, &subject) {
+                analysis.importance = "обычная".to_string();
+            }
             analysis.category = cat;
         }
         store
@@ -323,6 +353,50 @@ pub async fn analyze_message(
     })
     .await
     .map_err(|e| format!("сбой потока: {e}"))?
+}
+
+/// Элемент «Умной ленты» — письмо + опциональный ИИ-разбор из любого ящика (TASK-122).
+#[derive(Debug, Clone, Serialize)]
+pub struct SmartFeedItemDto {
+    pub folder: String,
+    pub uid: u32,
+    pub from: String,
+    pub subject: String,
+    pub date: String,
+    pub seen: bool,
+    pub flagged: bool,
+    pub has_attachments: bool,
+    pub thread_key: String,
+    pub analysis: Option<ai::gigachat::AiAnalysis>,
+}
+
+/// Загружает свежие входящие письма и их ИИ-разборы по всем ящикам (TASK-122).
+#[tauri::command]
+pub fn get_smart_feed_items() -> Result<Vec<SmartFeedItemDto>, String> {
+    let store = Store::open_default().map_err(|e| e.to_string())?;
+    let rows = store.load_smart_feed_rows(300).map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(folder, uid, from, subject, date, seen, flagged, has_attachments, thread_key, json)| {
+                let analysis = json
+                    .as_deref()
+                    .and_then(|s| serde_json::from_str::<ai::gigachat::AiAnalysis>(s).ok());
+                SmartFeedItemDto {
+                    folder,
+                    uid,
+                    from,
+                    subject,
+                    date,
+                    seen,
+                    flagged,
+                    has_attachments,
+                    thread_key,
+                    analysis,
+                }
+            },
+        )
+        .collect())
 }
 
 /// Все ИИ-разборы папки (для списка) — TASK-010.
@@ -791,7 +865,7 @@ fn analysis_worker_inner(
         }
         let mut analysis = None;
         for attempt in 0..2 {
-            let prompt = st.analysis_prompt(&subject, &ai::gigachat::truncate_input(&text));
+            let prompt = st.analysis_prompt(&from, &subject, &ai::gigachat::truncate_input(&text));
             match ai::gigachat::analyze_with(&prompt) {
                 Ok(a) => {
                     analysis = Some(a);
@@ -805,6 +879,9 @@ fn analysis_worker_inner(
         }
         let Some(mut a) = analysis else { continue };
         if let Some(cat) = st.match_category(&from, &subject) {
+            if a.importance == "высокая" && should_downgrade_rule_importance(&cat, &subject) {
+                a.importance = "обычная".to_string();
+            }
             a.category = cat;
         }
         if a.importance == "высокая" {
@@ -1403,9 +1480,17 @@ pub async fn refresh_unread(account_id: String) -> Result<Vec<UnreadCount>, Stri
     Ok(out)
 }
 
-/// Последние загруженные заголовки писем.
+/// Заголовки писем папки (читает напрямую из SQLite-кэша при передаче folder,
+/// чтобы фоновая проверка других ящиков не подменяла открытый список).
 #[tauri::command]
-pub fn get_messages(state: tauri::State<'_, MailState>) -> Result<Vec<MessageHeader>, String> {
+pub fn get_messages(
+    folder: Option<String>,
+    state: tauri::State<'_, MailState>,
+) -> Result<Vec<MessageHeader>, String> {
+    if let Some(f) = folder.filter(|s| !s.trim().is_empty()) {
+        let store = Store::open_default().map_err(|e| e.to_string())?;
+        return store.load_folder(&f).map_err(|e| e.to_string());
+    }
     let msgs = state
         .messages
         .lock()
@@ -1488,6 +1573,10 @@ pub fn apply_appearance(window: tauri::Window, transparent: bool) -> Result<(), 
 pub struct DraftInput {
     pub id: String,
     pub to: String,
+    #[serde(default)]
+    pub cc: Option<String>,
+    #[serde(default)]
+    pub bcc: Option<String>,
     pub subject: String,
     pub body: String,
     pub files: Option<Vec<smtp::AttachmentInput>>,
@@ -1530,8 +1619,19 @@ pub async fn save_draft(
         } else {
             draft.to.trim().to_string()
         };
-        let msg = smtp::build_message(&cfg, &to_for_build, &draft.subject, &draft.body, &atts)
-            .map_err(|e| e.to_string())?;
+        let cc = draft.cc.unwrap_or_default();
+        let bcc = draft.bcc.unwrap_or_default();
+        let msg = smtp::build_message_full(
+            &cfg,
+            &to_for_build,
+            &cc,
+            &bcc,
+            &draft.subject,
+            &draft.body,
+            None,
+            &atts,
+        )
+        .map_err(|e| e.to_string())?;
         let raw = insert_draft_header(&msg.formatted(), &draft.id);
 
         let mut store = Store::open_default().map_err(|e| e.to_string())?;
@@ -1554,15 +1654,22 @@ pub async fn save_draft(
         {
             let _ = imap::delete_permanently(&cfg, &folder, old);
         }
+        let attachments = if files.is_empty() {
+            None
+        } else {
+            serde_json::to_string(&files).ok()
+        };
         let rec = DraftRecord {
             account: acc_id,
             id: draft.id,
             folder,
             uid,
             to_addr: draft.to,
+            cc_addr: cc,
+            bcc_addr: bcc,
             subject: draft.subject,
             body: draft.body,
-            attachments: None,
+            attachments,
             updated_at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)

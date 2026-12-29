@@ -140,28 +140,39 @@ pub fn token_is_fresh(expires_at_ms: i64, now: i64) -> bool {
 
 fn fetch_token(key: &str) -> Result<(String, i64), AiError> {
     let c = client()?;
-    let resp = c
-        .post(OAUTH_URL)
-        .header("Authorization", format!("Basic {key}"))
-        .header("RqUID", uuid::Uuid::new_v4().to_string())
-        .header("Accept", "application/json")
-        .form(&[("scope", "GIGACHAT_API_PERS")])
-        .send()
-        .map_err(|e| AiError::Network(e.to_string()))?;
-    let status = resp.status();
-    let text = resp.text().map_err(|e| AiError::Network(e.to_string()))?;
-    if !status.is_success() {
-        return Err(AiError::Auth(format!("{status}: {}", trim_error(&text))));
+    let backoffs = [500u64, 1200u64];
+    let mut last_err = String::new();
+    for attempt in 0..=backoffs.len() {
+        let resp = c
+            .post(OAUTH_URL)
+            .header("Authorization", format!("Basic {key}"))
+            .header("RqUID", uuid::Uuid::new_v4().to_string())
+            .header("Accept", "application/json")
+            .form(&[("scope", "GIGACHAT_API_PERS")])
+            .send()
+            .map_err(|e| AiError::Network(e.to_string()))?;
+        let status = resp.status();
+        let text = resp.text().map_err(|e| AiError::Network(e.to_string()))?;
+        if status.is_success() {
+            let v: serde_json::Value =
+                serde_json::from_str(&text).map_err(|e| AiError::Api(e.to_string()))?;
+            let token = v
+                .get("access_token")
+                .and_then(|t| t.as_str())
+                .ok_or_else(|| AiError::Api("нет access_token".into()))?
+                .to_string();
+            let expires = v.get("expires_at").and_then(|t| t.as_i64()).unwrap_or(0);
+            return Ok((token, expires));
+        }
+        last_err = format_http_error(status, &text);
+        if is_retryable_status(status) && attempt < backoffs.len() {
+            tracing::warn!("GigaChat OAuth {status} (попытка {}), повтор...", attempt + 1);
+            std::thread::sleep(Duration::from_millis(backoffs[attempt]));
+            continue;
+        }
+        return Err(AiError::Auth(last_err));
     }
-    let v: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| AiError::Api(e.to_string()))?;
-    let token = v
-        .get("access_token")
-        .and_then(|t| t.as_str())
-        .ok_or_else(|| AiError::Api("нет access_token".into()))?
-        .to_string();
-    let expires = v.get("expires_at").and_then(|t| t.as_i64()).unwrap_or(0);
-    Ok((token, expires))
+    Err(AiError::Auth(last_err))
 }
 
 fn get_token(key: &str) -> Result<String, AiError> {
@@ -242,6 +253,8 @@ pub struct AiAnalysis {
     pub tasks: Vec<String>,
     #[serde(default)]
     pub actions: Vec<String>,
+    #[serde(default)]
+    pub due_date: String,
 }
 
 /// Устойчивый разбор ответа модели в AiAnalysis (JSON в фенсах, мусор → fallback).
@@ -276,18 +289,29 @@ pub fn complete(prompt: &str, temperature: f64, max_tokens: u32) -> Result<Strin
         "temperature": temperature,
         "max_tokens": max_tokens,
     });
-    let resp = c
-        .post(CHAT_URL)
-        .header("Authorization", format!("Bearer {token}"))
-        .json(&payload)
-        .send()
-        .map_err(|e| AiError::Network(e.to_string()))?;
-    let status = resp.status();
-    let text = resp.text().map_err(|e| AiError::Network(e.to_string()))?;
-    if !status.is_success() {
-        return Err(AiError::Api(format!("{status}: {}", trim_error(&text))));
+    let backoffs = [500u64, 1200u64];
+    let mut last_err = String::new();
+    for attempt in 0..=backoffs.len() {
+        let resp = c
+            .post(CHAT_URL)
+            .header("Authorization", format!("Bearer {token}"))
+            .json(&payload)
+            .send()
+            .map_err(|e| AiError::Network(e.to_string()))?;
+        let status = resp.status();
+        let text = resp.text().map_err(|e| AiError::Network(e.to_string()))?;
+        if status.is_success() {
+            return parse_chat_response(&text);
+        }
+        last_err = format_http_error(status, &text);
+        if is_retryable_status(status) && attempt < backoffs.len() {
+            tracing::warn!("GigaChat API {status} (попытка {}), повтор...", attempt + 1);
+            std::thread::sleep(Duration::from_millis(backoffs[attempt]));
+            continue;
+        }
+        return Err(AiError::Api(last_err));
     }
-    parse_chat_response(&text)
+    Err(AiError::Api(last_err))
 }
 
 /// Разбор письма по готовому промпту (TASK-020: промпт приходит из настроек).
@@ -430,8 +454,49 @@ pub fn translate_with(prompt: &str) -> Result<String, AiError> {
     Ok(clean_markdown(&raw))
 }
 
+fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    matches!(status.as_u16(), 429 | 500 | 502 | 503 | 504)
+}
+
+fn strip_html_tags(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut in_tag = false;
+    for ch in s.chars() {
+        match ch {
+            '<' => {
+                in_tag = true;
+                out.push(' ');
+            }
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn format_http_error(status: reqwest::StatusCode, body: &str) -> String {
+    match status.as_u16() {
+        502 | 503 | 504 => format!(
+            "сервис GigaChat временно недоступен ({}). Повторите попытку через несколько секунд.",
+            status.as_u16()
+        ),
+        429 => "превышен лимит запросов GigaChat (429). Подождите немного и повторите.".to_string(),
+        401 => "ошибка авторизации GigaChat (401). Проверьте ключ в Настройках.".to_string(),
+        _ => {
+            let trimmed = body.trim();
+            let clean = if trimmed.contains('<') && trimmed.contains('>') {
+                strip_html_tags(trimmed)
+            } else {
+                trimmed.to_string()
+            };
+            format!("{status}: {}", trim_error(&clean))
+        }
+    }
+}
+
 fn trim_error(s: &str) -> String {
-    s.chars().take(300).collect()
+    s.chars().take(240).collect()
 }
 
 #[cfg(test)]
