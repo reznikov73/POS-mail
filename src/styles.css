@@ -1661,7 +1661,7 @@ html[data-theme="light"] #messages li .flag-btn.on { color: #d92d20; }
   border-radius: 10px;
   box-shadow: var(--shadow-card);
   overflow: hidden;
-  grid-template-columns: var(--c-left, 150px) 5px 1fr 5px var(--c-right, 232px);
+  grid-template-columns: var(--c-left, 150px) 5px minmax(0, 1fr) 5px var(--c-right, 232px);
   width: min(1004px, 94vw);
   height: min(660px, 88vh);
   background: var(--bg-elev-solid);
@@ -3081,7 +3081,7 @@ body.win-drag * { user-select: none !important; cursor: default !important; }
   margin-top: 6px;
   width: 100%;
   height: 28px;
-  border: 1px dashed var(--stroke, rgba(127, 127, 127, 0.45));
+  border: 1px solid var(--stroke, rgba(127, 127, 127, 0.35));
   border-radius: 7px;
   background: transparent;
   color: var(--text2, #5b6472);
@@ -7721,4 +7721,211 @@ html[data-theme="dark"] body.dense-list #messages li.m-row.active,
 html[data-theme="dark"] body.dense-list #messages li.m-row.selected,
 html[data-theme="dark"] body.dense-list #messages li.m-row.multi {
   box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+/* =========================================================================
+   TASK-119: Clean collapsed panels, Contacts overflow fix, distinct
+   multi-select vs active row, compact reading toolbar & attachments
+   ========================================================================= */
+
+/* 1. Collapsed panels: ID selectors previously beat .pane.strip .pane-content! */
+#folder-tree.strip .pane-head,
+#folder-tree.strip .pane-content,
+#message-list.strip .pane-head,
+#message-list.strip .pane-content,
+#message-view.strip .pane-head,
+#message-view.strip .pane-content,
+#folder-tree.plate .pane-content,
+#message-list.plate .pane-content,
+#message-view.plate .pane-content {
+  display: none !important;
+}
+
+#folder-tree.strip,
+#message-list.strip,
+#message-view.strip {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  padding: 8px 0 !important;
+  gap: 8px !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  flex: 0 0 38px !important;
+  overflow: hidden !important;
+  background: var(--rail) !important;
+  border-right: 1px solid var(--stroke) !important;
+  cursor: pointer;
+}
+
+#message-view.strip {
+  border-right: 0 !important;
+  border-left: 1px solid var(--stroke) !important;
+}
+
+#folder-tree.strip .pane-expand,
+#message-list.strip .pane-expand,
+#message-view.strip .pane-expand {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 28px !important;
+  height: auto !important;
+  min-height: 28px !important;
+  padding: 5px 0 8px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--text2) !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+}
+
+#folder-tree.strip .pane-expand:hover,
+#message-list.strip .pane-expand:hover,
+#message-view.strip .pane-expand:hover {
+  background: var(--hover) !important;
+  color: var(--text) !important;
+}
+
+#folder-tree.strip .pane-expand::after,
+#message-list.strip .pane-expand::after,
+#message-view.strip .pane-expand::after {
+  content: attr(data-label);
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text3);
+  white-space: nowrap;
+}
+
+/* 2. Contacts window: prevent long email addresses from pushing card off-screen */
+body.contacts-window .contacts-shell {
+  min-width: 0 !important;
+  grid-template-columns: var(--c-left, 150px) 5px minmax(0, 1fr) 5px var(--c-right, 260px) !important;
+}
+
+.contacts-groups-pane,
+.contacts-list-pane,
+.contacts-card {
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+.contacts-list-pane {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.contacts-list li,
+.contacts-list .c-info {
+  min-width: 0 !important;
+}
+
+.contacts-list .c-name,
+.contacts-list .c-mail {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.contacts-card .cc-id h3 {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.contacts-card .cc-foot {
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  padding: 10px 14px !important;
+}
+
+.contacts-card .cc-foot #contact-delete {
+  margin-right: auto !important;
+}
+
+/* 3. Distinct multi-select (.multi) vs currently open email (.selected / .active) */
+#messages li.m-row.multi,
+#messages li.m-row.multi:hover,
+html[data-theme="light"] #messages li.m-row.multi,
+html[data-theme="light"] #messages li.m-row.multi:hover {
+  background: rgba(20, 86, 165, 0.075) !important;
+  box-shadow: inset 2px 0 0 rgba(20, 86, 165, 0.4) !important;
+}
+
+html[data-theme="dark"] #messages li.m-row.multi,
+html[data-theme="dark"] #messages li.m-row.multi:hover {
+  background: rgba(96, 165, 250, 0.11) !important;
+  box-shadow: inset 2px 0 0 rgba(96, 165, 250, 0.45) !important;
+}
+
+#messages li.m-row.active,
+#messages li.m-row.selected,
+#messages li.m-row.active.multi,
+#messages li.m-row.selected.multi,
+#messages li.m-row.active:hover,
+#messages li.m-row.selected:hover,
+html[data-theme="light"] #messages li.m-row.active,
+html[data-theme="light"] #messages li.m-row.selected,
+html[data-theme="light"] #messages li.m-row.active.multi,
+html[data-theme="light"] #messages li.m-row.selected.multi,
+html[data-theme="light"] #messages li.m-row.active:hover,
+html[data-theme="light"] #messages li.m-row.selected:hover {
+  background: #e1ecfc !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+html[data-theme="dark"] #messages li.m-row.active,
+html[data-theme="dark"] #messages li.m-row.selected,
+html[data-theme="dark"] #messages li.m-row.active.multi,
+html[data-theme="dark"] #messages li.m-row.selected.multi,
+html[data-theme="dark"] #messages li.m-row.active:hover,
+html[data-theme="dark"] #messages li.m-row.selected:hover {
+  background: #1e3252 !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+/* 4. Compact reading toolbar & non-clipped bottom attachments bar */
+#message-view .msg-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 2px 3px !important;
+  margin-top: 6px !important;
+}
+
+#message-view .msg-actions button {
+  height: 26px !important;
+  padding: 0 7px !important;
+  font-size: 11.8px !important;
+  white-space: nowrap !important;
+}
+
+#message-view #reply-btn,
+html[data-theme="light"] #message-view #reply-btn {
+  padding: 0 10px !important;
+}
+
+#message-view #body-frame {
+  flex: 1 1 auto !important;
+  min-height: 120px !important;
+}
+
+#message-view #body-attachments {
+  flex: 0 0 auto !important;
+  max-height: 120px !important;
+  overflow-y: auto !important;
+  margin-top: 8px !important;
+  padding: 8px 0 2px !important;
+  border-top: 1px solid var(--stroke2) !important;
 }

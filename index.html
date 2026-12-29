@@ -93,7 +93,7 @@
         <div class="pane-head">
           <h2>Папки</h2>
         </div>
-        <button class="pane-expand" id="expand-folders" type="button" title="Развернуть панель папок">›</button>
+        <button class="pane-expand" id="expand-folders" type="button" title="Развернуть панель папок" data-label="Папки">›</button>
         <div class="pane-content">
           <div class="compose-row pane-drag">
             <button id="compose-btn" class="btn-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Написать</button>
@@ -121,7 +121,7 @@
         <div class="pane-head">
           <h2>Письма</h2>
         </div>
-        <button class="pane-expand" id="expand-list" type="button" title="Развернуть список">›</button>
+        <button class="pane-expand" id="expand-list" type="button" title="Развернуть список" data-label="Письма">›</button>
         <div class="pane-content">
           <div class="list-head pane-drag">
             <div class="list-head-row">
@@ -162,7 +162,7 @@
             <div id="list-filters" class="filter-row" role="tablist" aria-label="Фильтр писем">
               <button class="fchip active" type="button" data-filter="all">Все</button>
               <button class="fchip" type="button" data-filter="unread">Непрочитанные</button>
-              <button class="fchip" type="button" data-filter="flagged">Важные</button>
+              <button class="fchip" type="button" data-filter="flagged" title="Письма, отмеченные звездой вручную">Со звездой</button>
               <button class="fchip" type="button" data-filter="attachments">С вложениями</button>
             </div>
             <div id="trash-actions" class="list-actions hidden">
@@ -187,7 +187,7 @@
         <div class="pane-head">
           <h2>Письмо</h2>
         </div>
-        <button class="pane-expand" id="expand-reading" type="button" title="Развернуть панель">›</button>
+        <button class="pane-expand" id="expand-reading" type="button" title="Развернуть панель" data-label="Письмо">›</button>
         <div class="pane-content">
         <button id="reading-back" class="reading-back hidden" type="button">← К списку</button>
         <div id="message-details" class="details hidden">
@@ -667,7 +667,7 @@
                   </div>
                 </div>
                 <label class="sv-check sv-switch-row">
-                  <span class="sv-opt-txt"><span class="sv-opt-name">Плотный список</span><span class="sv-opt-sub">Одна строка на письмо: тема, время и отправитель компактно</span></span>
+                  <span class="sv-opt-txt"><span class="sv-opt-name">Плотный список</span><span class="sv-opt-sub">Две компактные строки: имя и &lt;email&gt;, тема и категория</span></span>
                   <input id="opt-dense" type="checkbox" />
                 </label>
                 <label class="sv-check sv-switch-row">

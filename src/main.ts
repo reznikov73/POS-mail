@@ -2203,10 +2203,10 @@ function wrapHtml(html: string, showImages: boolean, darkPaper = false): string 
     "<style>",
     `html, body { color-scheme: ${scheme}; background: ${bg}; color: ${fg}; }`,
     "body { font-family: \"Segoe UI\", system-ui, sans-serif; font-size: 14px;",
-    "line-height: 1.55; margin: 16px 20px; word-break: break-word; }",
+    "line-height: 1.55; margin: 16px 20px; overflow-wrap: break-word; }",
     "img { max-width: 100%; height: auto; }",
     "table { max-width: 100%; border-collapse: collapse; }",
-    "td { padding: 2px 4px; }",
+    "td, th { padding: 4px 6px; overflow-wrap: normal; word-break: normal; vertical-align: top; }",
     `a { color: ${link}; cursor: pointer; }`,
     "a:hover { text-decoration: underline; }",
     "details.quote { margin-top: 14px; }",
@@ -2340,7 +2340,7 @@ const FOLDER_ALIASES: Record<string, string> = {
   receipts: "Чеки",
   social: "Социальные сети",
   tomyself: "Письма себе",
-  important: "Важное",
+  important: "Со звездой",
   starred: "Помеченные",
   "all mail": "Вся почта",
   notes: "Заметки",
@@ -4391,6 +4391,9 @@ function initLayout(): void {
   };
 
   const applyAll = (): void => {
+    if (LAYOUT_PANEL_LIST.every((p) => state.collapsed[p])) {
+      state.collapsed.reading = false;
+    }
     state.rows.forEach((row, ri) => {
       const r = rowElAt(ri);
       if (!r) return;
@@ -4905,7 +4908,15 @@ function initLayout(): void {
     ];
     pairs.forEach(([id, pid]) => {
       document.getElementById(id)?.addEventListener("click", () => {
-        state.collapsed[pid] = !state.collapsed[pid];
+        const nextCollapsed = !state.collapsed[pid];
+        if (nextCollapsed) {
+          const openCount = LAYOUT_PANEL_LIST.filter((p) => !state.collapsed[p]).length;
+          if (openCount <= 1) {
+            showToast("Хотя бы одна панель должна оставаться открытой");
+            return;
+          }
+        }
+        state.collapsed[pid] = nextCollapsed;
         applyAll();
         save();
       });
@@ -5455,10 +5466,19 @@ function messageRow(
     fromText.classList.add("full-raw");
     fillHighlighted(fromText, m.from, searchQuery);
   } else {
-    const parsedFrom = m.from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
-    const rawName = (parsedFrom?.[1] || "").trim().replace(/^["']|["']$/g, "");
-    const rawAddr = (parsedFrom?.[2] || "").trim();
-    const displayFrom = rawName || rawAddr || m.from.trim();
+    const rawStr = m.from.trim();
+    const lt = rawStr.lastIndexOf("<");
+    const gt = rawStr.lastIndexOf(">");
+    let rawName = "";
+    let rawAddr = "";
+    if (lt !== -1 && gt > lt) {
+      rawAddr = rawStr.slice(lt + 1, gt).trim();
+      rawName = rawStr.slice(0, lt).trim().replace(/^["'\s]+|["'\s]+$/g, "").replace(/\s{2,}/g, " ");
+      if ((rawName.match(/"/g) || []).length === 1) {
+        rawName = rawName.replace(/"/g, "").replace(/\s{2,}/g, " ").trim();
+      }
+    }
+    const displayFrom = rawName || rawAddr || rawStr;
     fromText.textContent = displayFrom;
     if (rawAddr && rawAddr.toLowerCase() !== displayFrom.toLowerCase()) {
       fromAddr = document.createElement("span");
@@ -6369,7 +6389,7 @@ function openSettingsWindow(view: string): void {
   try {
     const w = new WebviewWindow(label, {
       url: `index.html?settings=1&view=${encodeURIComponent(view)}`,
-      title: "POS Mail - Настройки",
+      title: "POS Mail — Настройки",
       width: 1000,
       height: 740,
       minWidth: 760,
@@ -6477,7 +6497,7 @@ function initSettingsWindowChrome(): void {
   const win = getCurrentWindow();
   initWindowDrag(win);
   const name = document.querySelector<HTMLElement>("#titlebar .appname");
-  if (name) name.textContent = "POS Mail - Настройки";
+  if (name) name.textContent = "POS Mail — Настройки";
   document.getElementById("win-min")?.addEventListener("click", () => void win.minimize());
   document.getElementById("win-max")?.addEventListener("click", () => void win.toggleMaximize());
   document.getElementById("win-close")?.addEventListener("click", () => void win.close());

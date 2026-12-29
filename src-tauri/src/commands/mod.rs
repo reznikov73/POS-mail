@@ -292,6 +292,33 @@ pub struct AnalysisEntry {
 }
 
 /// ИИ-разбор письма: кэш -> GigaChat (TASK-010).
+/// Не даём ИИ вырывать в «Важное» обычные рассылки/вебинары по явным правилам категорий,
+/// если тема письма не содержит признаков срочности (TASK-119).
+fn should_downgrade_rule_importance(cat: &str, subject: &str) -> bool {
+    let cat_low = cat.trim().to_lowercase();
+    let keep_category_high = matches!(
+        cat_low.as_str(),
+        "важное" | "клиент" | "госорган" | "финансы" | "личное" | "осторожно"
+    );
+    if keep_category_high {
+        return false;
+    }
+    let subj_low = subject.to_lowercase();
+    let urgent_keywords = [
+        "договор",
+        "приостанов",
+        "блокиров",
+        "счет",
+        "счёт",
+        "оплат",
+        "требован",
+        "штраф",
+        "замен",
+        "срок",
+    ];
+    !urgent_keywords.iter().any(|k| subj_low.contains(k))
+}
+
 #[tauri::command]
 pub async fn analyze_message(
     folder: String,
@@ -310,10 +337,13 @@ pub async fn analyze_message(
             return Err("в письме нет текста для разбора".to_string());
         }
         let st = settings::load();
-        let prompt = st.analysis_prompt(&subject, &ai::gigachat::truncate_input(&body_text));
+        let prompt = st.analysis_prompt(&from, &subject, &ai::gigachat::truncate_input(&body_text));
         let mut analysis = ai::gigachat::analyze_with(&prompt).map_err(|e| e.to_string())?;
-        // Правило категории важнее ответа модели — TASK-020.
+        // Правило категории важнее ответа модели — TASK-020 / TASK-119.
         if let Some(cat) = st.match_category(&from, &subject) {
+            if analysis.importance == "высокая" && should_downgrade_rule_importance(&cat, &subject) {
+                analysis.importance = "обычная".to_string();
+            }
             analysis.category = cat;
         }
         store
@@ -791,7 +821,7 @@ fn analysis_worker_inner(
         }
         let mut analysis = None;
         for attempt in 0..2 {
-            let prompt = st.analysis_prompt(&subject, &ai::gigachat::truncate_input(&text));
+            let prompt = st.analysis_prompt(&from, &subject, &ai::gigachat::truncate_input(&text));
             match ai::gigachat::analyze_with(&prompt) {
                 Ok(a) => {
                     analysis = Some(a);
@@ -805,6 +835,9 @@ fn analysis_worker_inner(
         }
         let Some(mut a) = analysis else { continue };
         if let Some(cat) = st.match_category(&from, &subject) {
+            if a.importance == "высокая" && should_downgrade_rule_importance(&cat, &subject) {
+                a.importance = "обычная".to_string();
+            }
             a.category = cat;
         }
         if a.importance == "высокая" {

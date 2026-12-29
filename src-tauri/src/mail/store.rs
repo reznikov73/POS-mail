@@ -1762,7 +1762,11 @@ impl Store {
         for row in rows {
             let (raw, n) = row.map_err(|e| MailError::Store(e.to_string()))?;
             let email = extract_email(&raw);
-            if email.is_empty() || seen.contains(&email) || known.contains(&email) {
+            if email.is_empty() || known.contains(&email) {
+                continue;
+            }
+            if let Some(pos) = seen.iter().position(|e| e == &email) {
+                out[pos].count = out[pos].count.saturating_add(n.max(0) as u32);
                 continue;
             }
             seen.push(email.clone());
@@ -1786,24 +1790,43 @@ impl Store {
             return Ok((0, String::new()));
         }
         let like = format!("%{email}%");
-        let count: i64 = self
+        let sql = r#"SELECT m.from_addr, m.date FROM messages m
+                     WHERE LOWER(m.from_addr) LIKE ?1
+                       AND LOWER(m.folder) NOT LIKE '%spam%'
+                       AND LOWER(m.folder) NOT LIKE '%junk%'
+                       AND LOWER(m.folder) NOT LIKE '%trash%'
+                       AND LOWER(m.folder) NOT LIKE '%спам%'
+                       AND LOWER(m.folder) NOT LIKE '%корзин%'
+                       AND LOWER(m.folder) NOT LIKE '%удалён%'
+                       AND LOWER(m.folder) NOT LIKE '%удален%'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM ai_analysis a
+                           WHERE a.folder = m.folder AND a.uid = m.uid
+                             AND LOWER(a.json) LIKE '%"category":"реклама"%'
+                       )
+                     ORDER BY m.rowid DESC"#;
+        let mut stmt = self
             .conn
-            .query_row(
-                "SELECT COUNT(*) FROM messages WHERE LOWER(from_addr) LIKE ?1",
-                params![like],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        let last: String = self
-            .conn
-            .query_row(
-                "SELECT date FROM messages WHERE LOWER(from_addr) LIKE ?1
-                 ORDER BY rowid DESC LIMIT 1",
-                params![like],
-                |r| r.get(0),
-            )
-            .unwrap_or_default();
-        Ok((count.max(0) as u32, last))
+            .prepare(sql)
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![like], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let mut count = 0u32;
+        let mut last = String::new();
+        for row in rows {
+            let (raw_from, date) = row.map_err(|e| MailError::Store(e.to_string()))?;
+            if extract_email(&raw_from) != email {
+                continue;
+            }
+            if count == 0 {
+                last = date;
+            }
+            count += 1;
+        }
+        Ok((count, last))
     }
 
     /// Поиск по теме, отправителю и тексту писем (по кэшу) — TASK-033, TASK-036.
