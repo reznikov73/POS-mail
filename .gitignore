@@ -38,3 +38,10 @@ src-tauri/target-build/
 # временные файлы
 docs/.commit-msg.tmp
 docs/.tmp-*
+/docs/AGENT-ONBOARDING.md
+/.gigacode/checkpoints/manifest.json
+/.gigacode/checkpoints/snaps/57b799e3a9b85b2c1bbe
+/.gigacode/checkpoints/snaps/8235c1bca4eaa045bedf
+/.gigacode/checkpoints/snaps/87d996268b24b5d54dcd
+/.gigacode/session-state.md
+/build-menu.bat
