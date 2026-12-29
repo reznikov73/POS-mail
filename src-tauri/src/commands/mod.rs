@@ -1856,7 +1856,7 @@ pub async fn check_gigachat_key(key: Option<String>) -> Result<String, String> {
             .unwrap_or_else(ai::gigachat::load_api_key)
             .map_err(|e| e.to_string())?;
         ai::gigachat::check_api_key(&candidate).map_err(|e| e.to_string())?;
-        Ok::<String, String>("Ключ рабочий: токен получен".to_string())
+        Ok::<String, String>("Ключ рабочий: GigaChat-4 (cloud.ru) ответил".to_string())
     })
     .await
     .map_err(|e| format!("сбой потока: {e}"))?

@@ -7630,7 +7630,7 @@ async function renderAiSettings(): Promise<void> {
   const input = document.getElementById("gc-key") as HTMLInputElement | null;
   if (input) {
     input.value = "";
-    input.placeholder = "вставьте ключ авторизации";
+    input.placeholder = "вставьте API-ключ cloud.ru";
   }
   if (!status) return;
   try {
@@ -7644,7 +7644,7 @@ async function renderAiSettings(): Promise<void> {
     wrap?.classList.toggle("warn", !connected);
     if (st.source === "env") {
       status.textContent =
-        "Ключ задан переменной окружения SOROKA_GIGACHAT_KEY — она важнее файла. Здесь можно сохранить резервный ключ.";
+        "Ключ задан переменной окружения CLOUDRU_API_KEY / SOROKA_GIGACHAT_KEY — она важнее файла. Здесь можно сохранить резервный ключ.";
     } else if (st.source === "file") {
       status.textContent = "Ключ сохранён в файле. Можно заменить или проверить подключение.";
     } else {
