@@ -879,6 +879,30 @@ pub fn fetch_headers(
             }
         }
         if out.is_empty() {
+            // Fallback: некоторые серверы отклоняют диапазонный sequence FETCH, но отвечают на UID FETCH.
+            if let Ok(all_uids) = session.uid_search("ALL") {
+                let mut uids: Vec<u32> = all_uids.into_iter().collect();
+                uids.sort_unstable();
+                let take = uids.len().saturating_sub(limit as usize);
+                let tail = &uids[take..];
+                if !tail.is_empty() {
+                    let set = tail
+                        .iter()
+                        .map(|u| u.to_string())
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    if let Ok(msgs) = session.uid_fetch(&set, HEADER_QUERY_LITE) {
+                        for m in msgs.iter() {
+                            out.push(header_from_fetch(m));
+                        }
+                        if !out.is_empty() {
+                            tracing::info!("{mailbox}: повторный UID FETCH удался ({})", out.len());
+                        }
+                    }
+                }
+            }
+        }
+        if out.is_empty() {
             // TASK-032: сервер может не отдать ни одного письма (у Яндекса бывает
             // «backend error» на всю папку). Это не повод стирать кэш — сообщаем
             // пустой список, решение о кэше принимает вызывающий код.

@@ -2463,11 +2463,17 @@ function updateListHeader(): void {
   const label = folderDisplay(rawName) || "Входящие";
   if (listFolderTitle) listFolderTitle.textContent = label;
   if (listFolderSub) {
-    const total = totalsByFolder.get(currentFolder) ?? folderTotals.total ?? currentMessages.length;
+    const serverTotal = totalsByFolder.get(currentFolder) ?? folderTotals.total ?? 0;
+    const cachedCount = currentMessages.length;
     const unread = unreadByFolder.get(currentFolder) ?? 0;
     const parts: string[] = [];
-    if (total > 0) parts.push(String(total));
-    if (unread > 0) parts.push(`${unread} новых`);
+    if (cachedCount === 0 && serverTotal > 0) {
+      parts.push(`${serverTotal} на сервере · 0 загружено`);
+    } else {
+      const shown = serverTotal > 0 ? serverTotal : cachedCount;
+      if (shown > 0) parts.push(String(shown));
+      if (unread > 0) parts.push(`${unread} новых`);
+    }
     listFolderSub.textContent = parts.join(" · ");
   }
 }
@@ -2496,6 +2502,7 @@ async function refreshUnread(): Promise<void> {
       totalsByFolder.set(r.folder, r.total);
     }
     renderFolders(lastFolders);
+    updateListHeader();
   } catch {
     /* кэш счётчиков недоступен */
   }
@@ -2528,8 +2535,11 @@ function restartAccountTimers(): void {
 async function autoCheckAccount(id: string): Promise<void> {
   try {
     const res = await invoke<SyncPayload>("sync_inbox", { accountId: id });
-    if (id === activeAccountId) {
-      await refreshMail();
+    const inboxKey = folderKeyOf(id, "INBOX");
+    totalsByFolder.set(inboxKey, res.total);
+    if (currentFolder === inboxKey) {
+      folderTotals = { total: res.total, fetched: res.fetched };
+      await refreshMail(inboxKey);
       if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
     }
     await refreshUnread();
@@ -2650,10 +2660,14 @@ async function activateAccount(id: string): Promise<void> {
   activeAccountId = id;
   expandedAccounts.add(id);
   saveExpandedAccounts();
-  currentFolder = folderKeyOf(id, "INBOX");
+  const targetFolder = folderKeyOf(id, "INBOX");
+  currentFolder = targetFolder;
+  folderTotals = { total: 0, fetched: 0 };
   currentMessages = [];
+  analyses = new Map();
   currentBody = null;
-  currentMessage = null;
+  clearReadingPane();
+  updateListHeader();
   renderMessages();
   // TASK-031: дерево переключаем сразу по кэшу — иначе кажется, что клик не сработал,
   // пока идёт синхронизация ящика.
@@ -2667,10 +2681,14 @@ async function activateAccount(id: string): Promise<void> {
   if (statusMail) statusMail.textContent = "почта: переключаю ящик…";
   try {
     const res = await invoke<SyncPayload>("sync_inbox", { accountId: id });
+    if (currentFolder !== targetFolder) return;
+    folderTotals = { total: res.total, fetched: res.fetched };
+    totalsByFolder.set(targetFolder, res.total);
     if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
-    await refreshMail();
+    await refreshMail(targetFolder);
     void refreshUnreadFromServer();
   } catch (err) {
+    if (currentFolder !== targetFolder) return;
     showToast(`Не удалось открыть ящик: ${String(err)}`);
     // ящик мог исчезнуть из настроек — перечитаем список, чтобы панель не врала
     try {
@@ -2682,7 +2700,7 @@ async function activateAccount(id: string): Promise<void> {
     } catch {
       /* оставим как есть */
     }
-    await refreshMail();
+    await refreshMail(currentFolder);
   }
 }
 
@@ -2695,6 +2713,11 @@ async function selectFolder(name: string): Promise<void> {
     renderFolders(lastFolders);
   }
   currentFolder = name;
+  folderTotals = { total: 0, fetched: 0 };
+  currentMessages = [];
+  analyses = new Map();
+  currentBody = null;
+  clearReadingPane();
   searchQuery = "";
   clearMulti();
   if (searchBox) searchBox.value = "";
@@ -2708,20 +2731,35 @@ async function selectFolder(name: string): Promise<void> {
   if (statusMail) statusMail.textContent = `почта: папка «${label}», загрузка…`;
   scheduleSkeleton();
 
-  // 1) TASK-019: сразу показываем локальный кэш — без ожидания сервера.
+  // 1) TASK-019: сразу показываем локальный кэш — напрямую, без глобального буфера get_messages().
   try {
     const cached = await invoke<FolderCache>("load_folder", { folder: name });
     if (currentFolder !== name) return;
     folderTotals = { total: cached.total, fetched: cached.messages.length };
+    if (cached.total > 0 || cached.messages.length > 0) {
+      totalsByFolder.set(name, cached.total);
+    }
     if (cached.messages.length > 0) {
-      await refreshMail();
-      if (statusMail) {
-        statusMail.textContent = `почта: папка «${label}», писем ${cached.total} (кэш)`;
-      }
+      unreadByFolder.set(name, cached.unseen);
+    }
+    currentMessages = cached.messages;
+    try {
+      const entries = await invoke<AnalysisEntry[]>("get_analyses", { folder: name });
+      if (currentFolder !== name) return;
+      analyses = new Map(entries.map((e) => [e.uid, e.analysis]));
+    } catch {
+      analyses = new Map();
+    }
+    clearSkeleton();
+    updateListHeader();
+    renderMessages();
+    if (cached.messages.length > 0 && statusMail) {
+      statusMail.textContent = `почта: папка «${label}», писем ${cached.total} (кэш)`;
     }
   } catch {
     /* кэша этой папки ещё нет — ждём сервер */
     clearSkeleton();
+    renderMessages();
   }
 
   // 2) Тихо обновляем с сервера.
@@ -2729,8 +2767,9 @@ async function selectFolder(name: string): Promise<void> {
     const res = await invoke<SyncPayload>("sync_folder", { folder: name });
     if (currentFolder !== name) return;
     folderTotals = { total: res.total, fetched: res.fetched };
+    totalsByFolder.set(name, res.total);
     if (statusMail) statusMail.textContent = `почта: папка «${label}», писем ${res.total}`;
-    await refreshMail();
+    await refreshMail(name);
     void refreshUnreadFromServer();
   } catch (err) {
     if (currentFolder !== name) return;
@@ -7069,16 +7108,29 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.body.classList.contains("reading-focus")) closeReadingFocus();
 });
 
-async function refreshMail(): Promise<void> {
+let folderReqSeq = 0;
+
+async function refreshMail(folder: string = currentFolder): Promise<void> {
+  const target = folder;
+  const seq = ++folderReqSeq;
   const folders = await invoke<FolderInfo[]>("get_folders");
+  if (target !== currentFolder || seq !== folderReqSeq) return;
   renderFolders(folders);
-  currentMessages = await invoke<MessageHeader[]>("get_messages");
+  const msgs = await invoke<MessageHeader[]>("get_messages", { folder: target || null });
+  if (target !== currentFolder || seq !== folderReqSeq) return;
+  currentMessages = msgs;
   try {
-    const entries = await invoke<AnalysisEntry[]>("get_analyses", { folder: currentFolder });
+    const entries = await invoke<AnalysisEntry[]>("get_analyses", { folder: target });
+    if (target !== currentFolder || seq !== folderReqSeq) return;
     analyses = new Map(entries.map((e) => [e.uid, e.analysis]));
   } catch {
+    if (target !== currentFolder || seq !== folderReqSeq) return;
     analyses = new Map();
   }
+  if (currentMessage && !currentMessages.some((m) => m.uid === currentMessage?.uid)) {
+    clearReadingPane();
+  }
+  updateListHeader();
   renderMessages();
 }
 
@@ -7094,8 +7146,11 @@ async function checkMail(): Promise<void> {
       if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
       showToast(`Получено писем: ${res.fetched}`);
     }
-    currentFolder = folderKeyOf(activeAccountId, "INBOX");
-    await refreshMail();
+    const targetFolder = folderKeyOf(activeAccountId, "INBOX");
+    currentFolder = targetFolder;
+    folderTotals = { total: res.total, fetched: res.fetched };
+    totalsByFolder.set(targetFolder, res.total);
+    await refreshMail(targetFolder);
     void refreshUnreadFromServer();
   } catch (err) {
     if (statusMail) statusMail.textContent = "почта: ошибка";
@@ -9593,8 +9648,9 @@ window.addEventListener("DOMContentLoaded", () => {
     if (statusAi) statusAi.textContent = `ИИ-разбор: ${e.payload.done}/${e.payload.total}`;
   });
   void listen<{ folder: string; uid: number; analysis: AiAnalysisData }>("ai-analyzed", (e) => {
+    if (e.payload.folder !== currentFolder) return;
     analyses.set(e.payload.uid, e.payload.analysis);
-    if (e.payload.folder === currentFolder) renderMessages();
+    renderMessages();
     if (currentMessage && currentMessage.uid === e.payload.uid) {
       renderAnalysisCard(e.payload.analysis);
     }

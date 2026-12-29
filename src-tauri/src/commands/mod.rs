@@ -1480,9 +1480,17 @@ pub async fn refresh_unread(account_id: String) -> Result<Vec<UnreadCount>, Stri
     Ok(out)
 }
 
-/// Последние загруженные заголовки писем.
+/// Заголовки писем папки (читает напрямую из SQLite-кэша при передаче folder,
+/// чтобы фоновая проверка других ящиков не подменяла открытый список).
 #[tauri::command]
-pub fn get_messages(state: tauri::State<'_, MailState>) -> Result<Vec<MessageHeader>, String> {
+pub fn get_messages(
+    folder: Option<String>,
+    state: tauri::State<'_, MailState>,
+) -> Result<Vec<MessageHeader>, String> {
+    if let Some(f) = folder.filter(|s| !s.trim().is_empty()) {
+        let store = Store::open_default().map_err(|e| e.to_string())?;
+        return store.load_folder(&f).map_err(|e| e.to_string());
+    }
     let msgs = state
         .messages
         .lock()
