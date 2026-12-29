@@ -1486,6 +1486,7 @@ html[data-theme="light"] .msg-body { background: #ffffff; }
 .btn-primary, .btn-secondary, .btn-plain, .btn-danger {
   height: 30px; padding: 0 14px; border-radius: 6px; font: inherit; font-size: 13px;
   cursor: pointer; border: 1px solid var(--stroke); background: var(--surface1); color: var(--text);
+  white-space: nowrap; flex-shrink: 0;
 }
 .btn-primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
 .btn-primary:hover { background: var(--accent-hover); }
@@ -3631,18 +3632,22 @@ html[data-theme="light"] .rcpt-details {
   display: block;
 }
 #msg-more {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 25;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto;
+  z-index: 1200;
   min-width: 196px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   flex-direction: column;
   gap: 2px;
   margin: 0;
   padding: 5px;
   border: 1px solid var(--stroke);
   border-radius: 9px;
-  background: var(--bg-elev, var(--surface1));
+  background: var(--bg-elev-solid, var(--bg-elev, var(--surface1)));
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
 }
 #msg-more button {
@@ -4088,6 +4093,14 @@ html[data-theme="light"] .sv-sticky-actions {
 }
 .sv-sticky-actions .settings-status {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sv-sticky-actions button {
+  height: 32px;
+  padding: 0 14px;
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 /* ===== Новое письмо: Вариант A (Чистый редактор) ===== */
@@ -4895,11 +4908,15 @@ body.reader-window #reader-more-wrap {
   position: relative;
 }
 body.reader-window #reader-more {
-  position: absolute;
-  top: calc(100% + 5px);
-  right: 0;
-  min-width: 170px;
-  z-index: 40;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto;
+  min-width: 196px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  z-index: 1200;
   padding: 4px;
   border: 1px solid var(--stroke);
   border-radius: 10px;
@@ -7896,12 +7913,22 @@ html[data-theme="dark"] #messages li.m-row.selected:hover {
 }
 
 /* 4. Compact reading toolbar & non-clipped bottom attachments bar */
-#message-view .msg-actions {
+body:not(.reader-window) #message-view .msg-actions {
   display: flex !important;
   flex-wrap: wrap !important;
   align-items: center !important;
   gap: 2px 3px !important;
   margin-top: 6px !important;
+}
+
+body.reader-window #message-view .msg-actions,
+body.reader-window .msg-actions {
+  display: none !important;
+}
+
+.msg-actions button.hidden,
+#message-view .msg-actions button.hidden {
+  display: none !important;
 }
 
 #message-view .msg-actions button {

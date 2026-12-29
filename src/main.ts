@@ -6065,7 +6065,7 @@ function removeMessageRows(uids: number[]): boolean {
 function appendOlderRow(): void {
   if (!messagesList || searchQuery) return;
   const total = totalsByFolder.get(currentFolder) ?? folderTotals.total;
-  if (total <= currentMessages.length) return;
+  if (currentMessages.length === 0 || total <= currentMessages.length) return;
   const li = document.createElement("li");
   li.className = "load-older";
   const b = document.createElement("button");
@@ -9502,9 +9502,40 @@ window.addEventListener("DOMContentLoaded", () => {
   });
   const msgMoreBtn = document.querySelector<HTMLButtonElement>("#msg-more-btn");
   const msgMore = document.querySelector<HTMLElement>("#msg-more");
+  const positionMsgMore = (): void => {
+    if (!msgMoreBtn || !msgMore || msgMore.classList.contains("hidden")) return;
+    const btnRect = msgMoreBtn.getBoundingClientRect();
+    const menuRect = msgMore.getBoundingClientRect();
+    const menuW = Math.max(menuRect.width, 196);
+    const menuH = menuRect.height;
+    const pad = 8;
+    const gap = 4;
+    const paneRect = msgMoreBtn.closest("#message-view")?.getBoundingClientRect();
+    const minLeft = paneRect ? Math.max(pad, paneRect.left + pad) : pad;
+    const maxRight = window.innerWidth - pad;
+
+    // Если слева внутри панели чтения мало места (например, «⋯» перенеслась на вторую строку к левому краю),
+    // открываем меню вправо от кнопки, чтобы его не перекрывал разделитель.
+    let left = btnRect.right - menuW;
+    if (left < minLeft) left = btnRect.left;
+    if (left + menuW > maxRight) left = Math.max(pad, maxRight - menuW);
+
+    let top = btnRect.bottom + gap;
+    if (top + menuH > window.innerHeight - pad && btnRect.top - gap - menuH >= pad) {
+      top = btnRect.top - gap - menuH;
+    }
+    top = Math.max(pad, Math.min(top, window.innerHeight - pad - menuH));
+
+    msgMore.style.left = `${Math.round(left)}px`;
+    msgMore.style.top = `${Math.round(top)}px`;
+    msgMore.style.right = "auto";
+  };
   msgMoreBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
-    msgMore?.classList.toggle("hidden");
+    if (!msgMore) return;
+    const willOpen = msgMore.classList.contains("hidden");
+    msgMore.classList.toggle("hidden", !willOpen);
+    if (willOpen) positionMsgMore();
   });
   msgMore?.addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest("button")) {
@@ -9516,6 +9547,16 @@ window.addEventListener("DOMContentLoaded", () => {
       msgMore?.classList.add("hidden");
     }
   });
+  window.addEventListener("resize", () => msgMore?.classList.add("hidden"));
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      if (msgMore && !msgMore.classList.contains("hidden") && !msgMore.contains(e.target as Node)) {
+        msgMore.classList.add("hidden");
+      }
+    },
+    true,
+  );
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") msgMore?.classList.add("hidden");
   });
