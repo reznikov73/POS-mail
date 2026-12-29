@@ -242,6 +242,8 @@ pub struct AiAnalysis {
     pub tasks: Vec<String>,
     #[serde(default)]
     pub actions: Vec<String>,
+    #[serde(default)]
+    pub due_date: String,
 }
 
 /// Устойчивый разбор ответа модели в AiAnalysis (JSON в фенсах, мусор → fallback).

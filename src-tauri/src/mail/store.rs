@@ -1783,6 +1783,57 @@ impl Store {
         Ok(out)
     }
 
+    /// Выборка свежих входящих писем и их ИИ-разборов по всем ящикам для «Умной ленты» (TASK-122).
+    pub fn load_smart_feed_rows(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<(String, u32, String, String, String, bool, bool, bool, String, Option<String>)>, MailError> {
+        let lim = limit.clamp(1, 500) as i64;
+        let sql = r#"SELECT m.folder, m.uid, m.from_addr, m.subject, m.date, m.seen, m.flagged,
+                            m.has_attachments, m.thread_key, a.json
+                     FROM messages m
+                     LEFT JOIN ai_analysis a ON a.folder = m.folder AND a.uid = m.uid
+                     WHERE LOWER(m.folder) NOT LIKE '%spam%'
+                       AND LOWER(m.folder) NOT LIKE '%junk%'
+                       AND LOWER(m.folder) NOT LIKE '%trash%'
+                       AND LOWER(m.folder) NOT LIKE '%sent%'
+                       AND LOWER(m.folder) NOT LIKE '%draft%'
+                       AND LOWER(m.folder) NOT LIKE '%спам%'
+                       AND LOWER(m.folder) NOT LIKE '%корзин%'
+                       AND LOWER(m.folder) NOT LIKE '%удалён%'
+                       AND LOWER(m.folder) NOT LIKE '%удален%'
+                       AND LOWER(m.folder) NOT LIKE '%отправлен%'
+                       AND LOWER(m.folder) NOT LIKE '%черновик%'
+                       AND LOWER(m.folder) NOT LIKE '%исходящ%'
+                     ORDER BY m.rowid DESC
+                     LIMIT ?1"#;
+        let mut stmt = self
+            .conn
+            .prepare(sql)
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![lim], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, u32>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(5)? != 0,
+                    r.get::<_, i64>(6)? != 0,
+                    r.get::<_, i64>(7)? != 0,
+                    r.get::<_, String>(8).unwrap_or_default(),
+                    r.get::<_, Option<String>>(9).unwrap_or(None),
+                ))
+            })
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| MailError::Store(e.to_string()))?);
+        }
+        Ok(out)
+    }
+
     /// Сколько писем связано с адресом и дата последнего (TASK-028).
     pub fn mail_stats(&self, email: &str) -> Result<(u32, String), MailError> {
         let email = extract_email(email);
@@ -2095,6 +2146,7 @@ mod tests {
             dates: vec![],
             tasks: vec!["подтвердить".to_string()],
             actions: vec![],
+            due_date: String::new(),
         };
         s.save_analysis("INBOX", 7, Some("тема 7"), &a).unwrap();
         let loaded = s.load_analysis("INBOX", 7).unwrap().unwrap();

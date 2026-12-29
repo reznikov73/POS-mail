@@ -355,6 +355,50 @@ pub async fn analyze_message(
     .map_err(|e| format!("сбой потока: {e}"))?
 }
 
+/// Элемент «Умной ленты» — письмо + опциональный ИИ-разбор из любого ящика (TASK-122).
+#[derive(Debug, Clone, Serialize)]
+pub struct SmartFeedItemDto {
+    pub folder: String,
+    pub uid: u32,
+    pub from: String,
+    pub subject: String,
+    pub date: String,
+    pub seen: bool,
+    pub flagged: bool,
+    pub has_attachments: bool,
+    pub thread_key: String,
+    pub analysis: Option<ai::gigachat::AiAnalysis>,
+}
+
+/// Загружает свежие входящие письма и их ИИ-разборы по всем ящикам (TASK-122).
+#[tauri::command]
+pub fn get_smart_feed_items() -> Result<Vec<SmartFeedItemDto>, String> {
+    let store = Store::open_default().map_err(|e| e.to_string())?;
+    let rows = store.load_smart_feed_rows(300).map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(folder, uid, from, subject, date, seen, flagged, has_attachments, thread_key, json)| {
+                let analysis = json
+                    .as_deref()
+                    .and_then(|s| serde_json::from_str::<ai::gigachat::AiAnalysis>(s).ok());
+                SmartFeedItemDto {
+                    folder,
+                    uid,
+                    from,
+                    subject,
+                    date,
+                    seen,
+                    flagged,
+                    has_attachments,
+                    thread_key,
+                    analysis,
+                }
+            },
+        )
+        .collect())
+}
+
 /// Все ИИ-разборы папки (для списка) — TASK-010.
 #[tauri::command]
 pub fn get_analyses(folder: String) -> Result<Vec<AnalysisEntry>, String> {

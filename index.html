@@ -2,11 +2,9 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/fonts.css" />
     <link rel="stylesheet" href="/src/styles.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>POS Mail</title>
     <script type="module" src="/src/main.ts" defer></script>
   </head>
@@ -25,6 +23,7 @@
           <div class="search-field">
             <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input id="search-box" type="text" placeholder="Поиск по письмам…  ( / )" autocomplete="off" />
+              <div id="search-history" class="search-history hidden"></div>
             <button id="search-clear" class="hidden" type="button" title="Очистить поиск">✕</button>
             <div id="scope-wrap">
               <button id="scope-btn" type="button" title="Где искать: в этой папке или во всех папках">в папке</button>
@@ -73,6 +72,10 @@
       <nav id="app-rail" aria-label="Разделы">
         <button id="rail-mail" class="rail-btn on" type="button" title="Почта" aria-label="Почта">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        </button>
+        <button id="rail-feed" class="rail-btn" type="button" title="Умная лента" aria-label="Умная лента">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg>
+          <span id="rail-feed-badge" class="rail-badge hidden">0</span>
         </button>
         <button id="rail-cal" class="rail-btn" type="button" title="Календарь" aria-label="Календарь">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
@@ -166,15 +169,15 @@
               <button class="fchip" type="button" data-filter="attachments">С вложениями</button>
             </div>
             <div id="trash-actions" class="list-actions hidden">
-              <button id="empty-trash" type="button" title="Удалить все письма из корзины">🗑 Очистить корзину</button>
+              <button id="empty-trash" type="button" title="Удалить все письма из корзины"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span>Очистить корзину</span></button>
             </div>
             <div id="bulk-bar" class="bulk-bar hidden">
               <span id="bulk-count" class="bulk-count"></span>
               <button type="button" data-bulk="trash" title="Перенести выбранные письма в корзину">В корзину</button>
               <button type="button" data-bulk="seen" title="Пометить прочитанными">Прочитано</button>
               <button type="button" data-bulk="unseen" title="Пометить непрочитанными">Непрочитано</button>
-              <button type="button" data-bulk="flag" title="Пометить важными">⚑</button>
-              <button type="button" data-bulk="unflag" title="Снять «важное»">Снять ⚑</button>
+              <button type="button" data-bulk="flag" title="Пометить важными"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></button>
+              <button type="button" data-bulk="unflag" title="Снять «важное»">Снять флаг</button>
               <button type="button" data-bulk="clear" title="Снять выделение">✕</button>
             </div>
           </div>
@@ -248,22 +251,23 @@
               </button>
             </div>
           </div>
+          <div id="conversation-strip" class="conv-strip hidden"></div>
           <div id="ai-summary" class="ai-summary hidden">
             <div class="ai-head">
-              <div class="ai-title">✦ Разбор</div>
+              <div class="ai-title"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg><span>Разбор</span></div>
               <div id="ai-badges" class="ai-badges"></div>
             </div>
             <div id="ai-summary-text"></div>
             <div id="ai-dates" class="ai-date-row hidden"></div>
             <div id="ai-tasks" class="ai-tasks-list hidden"></div>
             <div id="ai-actions" class="ai-actions">
-              <button id="ai-flag-btn" type="button">⚑ В важные</button>
+              <button id="ai-flag-btn" type="button">В важные</button>
               <button id="ai-spam-btn" type="button">В спам</button>
             </div>
           </div>
           <div id="translation-card" class="translation-card hidden">
             <div class="tr-head">
-              <span class="tr-title">🌐 Перевод</span>
+              <span class="tr-title"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>Перевод</span></span>
               <span id="tr-note" class="tr-note"></span>
               <span class="tr-spring"></span>
               <button id="tr-toggle" type="button">Скрыть перевод</button>
@@ -285,9 +289,10 @@
       </section>
     </div>
 
+    <section id="smart-feed-view" class="hidden"></section>
     <section id="calendar-view" class="hidden">
       <div class="cal-head">
-        <div class="cal-title">📅 Календарь</div>
+        <div class="cal-title"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Календарь</span></div>
         <button id="cal-today" type="button">Сегодня</button>
         <div class="cal-nav">
           <button id="cal-prev" type="button" title="Предыдущий месяц">‹</button>
@@ -329,6 +334,7 @@
           <div class="cf-row cf-to-row">
             <span class="cf-label">Кому</span>
             <div class="ac-wrap">
+              <div id="compose-to-chips" class="rcpt-chips hidden"></div>
               <input id="compose-to" type="text" placeholder="адрес@почта.ру" autocomplete="off" />
               <div id="compose-to-suggest" class="ac-list hidden"></div>
             </div>
@@ -401,7 +407,7 @@
                 <option value="friendly">Дружелюбно</option>
               </select>
             </span>
-            <button id="compose-improve" type="button" title="ИИ перепишет текст лучше: орфография, ясность, тон">✨ Улучшить</button>
+            <button id="compose-improve" type="button" title="ИИ перепишет текст лучше: орфография, ясность, тон"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg><span>Улучшить</span></button>
             <button id="compose-cancel" type="button">Отмена</button>
           </div>
         </div>
@@ -471,7 +477,7 @@
           <div class="cc-actions cc-actions-2 cc-foot">
             <button id="contact-delete" type="button" class="danger">Удалить</button>
             <span class="cc-foot-spring"></span>
-            <button id="contact-ai" type="button" title="ИИ прочитает последнее письмо от этого адреса и заполнит карточку">✨ Заполнить по письму</button>
+            <button id="contact-ai" type="button" title="ИИ прочитает последнее письмо от этого адреса и заполнит карточку"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg><span>Заполнить по письму</span></button>
             <button id="contact-save" type="button" class="cc-pri">Сохранить</button>
           </div>
           <input id="contacts-file" type="file" accept=".csv,.vcf,.vcard,text/csv,text/vcard" hidden />
@@ -864,7 +870,7 @@
                     <button type="button" data-macro="%Time">%Time</button>
                     <button type="button" data-macro="%Cursor">%Cursor</button>
                     <span class="sv-spring"></span>
-                    <button type="button" id="sig-improve" class="btn-secondary">✨ Улучшить</button>
+                    <button type="button" id="sig-improve" class="btn-secondary"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9Z"/></svg><span>Улучшить</span></button>
                   </div>
                   <textarea id="sig-editor" rows="5" placeholder="С уважением, Александр Резников"></textarea>
                   <div class="sig-editor-foot">

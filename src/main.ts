@@ -31,6 +31,28 @@ import {
   type LayoutPanelId,
   type LayoutState,
 } from "./layout-math.ts";
+import {
+  initCommandPalette,
+  isCommandPaletteOpen,
+  closeCommandPalette,
+  toggleCommandPalette,
+  type PaletteCommand,
+} from "./command-palette.ts";
+import {
+  isShortcutsHelpOpen,
+  closeShortcutsHelp,
+  toggleShortcutsHelp,
+} from "./shortcuts-help.ts";
+import {
+  formatBytesCompact,
+  isValidEmail,
+  loadSearchHistory,
+  matchesParsedSearch,
+  parseRecipientTokens,
+  parseSearchQuery,
+  pushSearchHistory,
+} from "./search-helpers.ts";
+import { SmartFeedController, type SmartFeedItem } from "./smart-feed.ts";
 
 interface AppInfo { name: string; version: string; git_hash: string; }
 interface PingResult { ok: boolean; time: number; }
@@ -719,7 +741,7 @@ async function improveSignature(): Promise<void> {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "✨ Улучшить";
+      btn.textContent = "Улучшить";
     }
   }
 }
@@ -831,7 +853,7 @@ async function loadBody(uid: number): Promise<void> {
   currentBody = null;
   imagesBtn?.classList.add("hidden");
   renderAttachments(null);
-  if (bodyStatus) bodyStatus.textContent = "Сорока несёт письмо…";
+  if (bodyStatus) bodyStatus.textContent = "Загружаю письмо…";
   if (bodyText) {
     bodyText.textContent = "";
     bodyText.classList.add("hidden");
@@ -1349,7 +1371,7 @@ function renderAnalysisCard(a: AiAnalysisData | null): void {
   }
   renderDatesAndTasks(a);
   if (aiFlagBtn && currentMessage) {
-    aiFlagBtn.textContent = currentMessage.flagged ? "⚑ Снять важное" : "⚑ В важные";
+    aiFlagBtn.textContent = currentMessage.flagged ? "Снять важное" : "В важные";
   }
 }
 
@@ -1570,7 +1592,7 @@ function renderDatesAndTasks(a: AiAnalysisData): void {
       const span = document.createElement("span");
       span.className = "ai-date-raw";
       span.textContent = item;
-      span.title = "Сорока не смогла разобрать эту дату — в календарь не отправить";
+      span.title = "Не удалось разобрать дату — в календарь не отправить";
       aiDates.append(span);
       return;
     }
@@ -1600,7 +1622,7 @@ function renderDatesAndTasks(a: AiAnalysisData): void {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "ai-task-cal";
-      b.textContent = "📅";
+      b.innerHTML = '<svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
       b.title = "Добавить событие в календарь";
       const ev = finalizeEvent(one, "", t);
       b.addEventListener("click", () => openEventFormFromParsed(ev, t));
@@ -1855,7 +1877,7 @@ function renderCalDay(): void {
     p.className = "cal-empty";
     p.textContent =
       calEvents.length === 0
-        ? "Событий пока нет. Откройте письмо, в карточке «✦ Разбор» нажмите кнопку с датой («📅 …») — Сорока предложит форму, и после подтверждения событие появится здесь."
+        ? "Событий пока нет. Откройте письмо, в карточке «Разбор» нажмите кнопку с датой — откроется форма, и после подтверждения событие появится здесь."
         : "На этот день событий нет.";
     calDayList.append(p);
     return;
@@ -1945,7 +1967,9 @@ async function openLetterFromCalendar(folder: string, uid: number): Promise<void
 }
 
 function closeCalendar(): void {
-  document.getElementById("app")?.classList.remove("hidden");
+  const sf = document.getElementById("smart-feed-view");
+  const sfOpen = Boolean(sf && !sf.classList.contains("hidden"));
+  if (!sfOpen) document.getElementById("app")?.classList.remove("hidden");
   calendarView?.classList.add("hidden");
   if (calendarBtn) calendarBtn.textContent = "Календарь";
 }
@@ -1962,6 +1986,7 @@ async function reloadCalEvents(): Promise<void> {
 }
 
 async function openCalendar(): Promise<void> {
+  document.getElementById("smart-feed-view")?.classList.add("hidden");
   document.getElementById("app")?.classList.add("hidden");
   calendarView?.classList.remove("hidden");
   if (calendarBtn) calendarBtn.textContent = "Почта";
@@ -1975,7 +2000,7 @@ async function requestAnalysis(m: MessageHeader): Promise<void> {
   const reqFolder = currentFolder;
   aiSummary.classList.remove("hidden");
   if (!analyses.has(m.uid)) {
-    aiSummaryText.textContent = "Сорока думает…";
+    aiSummaryText.textContent = "Разбираю письмо…";
     if (aiBadges) aiBadges.innerHTML = "";
     if (aiDates) { aiDates.innerHTML = ""; aiDates.classList.add("hidden"); }
     if (aiTasks) { aiTasks.innerHTML = ""; aiTasks.classList.add("hidden"); }
@@ -2747,6 +2772,16 @@ function renderComposeAttachments(): void {
     chip.append(nameEl, sizeEl, rm);
     composeAttachList.appendChild(chip);
   });
+  if (composeAttachments.length > 0) {
+    const totalBytes = composeAttachments.reduce((acc, a) => acc + a.size, 0);
+    const summary = document.createElement("span");
+    const big = totalBytes >= 15 * 1024 * 1024;
+    summary.className = `attach-summary${big ? " warn" : ""}`;
+    summary.textContent = big
+      ? `Всего: ${formatBytesCompact(totalBytes)} — большой объём, часть серверов ограничивает 15–25 МБ`
+      : `Всего: ${formatBytesCompact(totalBytes)}`;
+    composeAttachList.appendChild(summary);
+  }
 }
 
 function readBase64(file: File): Promise<string> {
@@ -3170,6 +3205,7 @@ function openCompose(prefill?: {
   document.getElementById("compose-discard-confirm")?.classList.add("hidden");
   document.getElementById("compose-link-bar")?.classList.add("hidden");
   composeInitialSnapshot = composeSnapshot();
+  renderRecipientChips();
   composeOverlay?.classList.remove("hidden");
   composeTo?.focus();
   startDraftAutosave();
@@ -3520,7 +3556,7 @@ async function requestDraftReply(): Promise<void> {
   if (!m) return;
   if (draftBtn) {
     draftBtn.disabled = true;
-    draftBtn.textContent = "✍ Сорока пишет…";
+    draftBtn.textContent = "Готовлю черновик…";
   }
   try {
     const text = await invoke<string>("draft_reply", {
@@ -3953,7 +3989,7 @@ async function improveComposeText(): Promise<void> {
   const btn = document.getElementById("compose-improve") as HTMLButtonElement | null;
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "✨ Улучшаю…";
+    btn.textContent = "Улучшаю…";
   }
   try {
     const better = await invoke<string>("improve_text", { text: composeText() });
@@ -3964,7 +4000,7 @@ async function improveComposeText(): Promise<void> {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "✨ Улучшить";
+      btn.textContent = "Улучшить";
     }
   }
 }
@@ -5052,11 +5088,8 @@ function visibleMessages(): MessageHeader[] {
   else if (listFilter === "flagged") items = items.filter((m) => m.flagged);
   else if (listFilter === "attachments") items = items.filter((m) => Boolean(m.has_attachments));
   if (!searchQuery) return items;
-  return items.filter(
-    (m) =>
-      m.subject.toLowerCase().includes(searchQuery) ||
-      m.from.toLowerCase().includes(searchQuery),
-  );
+  const parsed = parseSearchQuery(searchQuery);
+  return items.filter((m) => matchesParsedSearch(m, parsed));
 }
 
 /* ===== TASK-018: сортировка и группировка ===== */
@@ -5552,6 +5585,23 @@ function messageRow(
       }
     }
   });
+  li.addEventListener("mousedown", (e) => {
+    if (e.button === 1) e.preventDefault();
+  });
+  li.addEventListener("auxclick", (e) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    if (opts?.open) {
+      opts.open();
+      return;
+    }
+    selectMessage(m);
+    if (isDraftsFolder(splitFolderKey(currentFolder).name)) {
+      void openDraftIfAny(m);
+    } else {
+      openMessageWindow(m);
+    }
+  });
   li.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     openMsgMenu(e.clientX, e.clientY, m);
@@ -5694,13 +5744,22 @@ async function runGlobalSearch(): Promise<void> {
     renderMessages();
     return;
   }
+  const parsed = parseSearchQuery(searchQuery);
+  const ftsQuery = [parsed.text, ...parsed.from].filter(Boolean).join(" ");
+  if (!ftsQuery) {
+    globalHits = [];
+    renderMessages();
+    return;
+  }
   try {
     const hits = await invoke<SearchHitDto[]>("search_messages", {
       prefix: searchScope === "accounts" ? "" : `${activeAccountId}::`,
       folder: null,
-      query: searchQuery,
+      query: ftsQuery,
     });
-    globalHits = hits.map((h) => ({ folder: h.folder, hit: h }));
+    globalHits = hits
+      .filter((h) => matchesParsedSearch(h, parsed))
+      .map((h) => ({ folder: h.folder, hit: h }));
   } catch (err) {
     globalHits = [];
     showToast(`Поиск не получился: ${String(err)}`);
@@ -5726,14 +5785,20 @@ async function runBodySearch(): Promise<void> {
     renderMessages();
     return;
   }
+  const parsed = parseSearchQuery(q);
+  const ftsQuery = [parsed.text, ...parsed.from].filter(Boolean).join(" ");
+  if (!ftsQuery) {
+    bodyHits = [];
+    return;
+  }
   try {
     const hits = await invoke<SearchHitDto[]>("search_messages", {
       prefix: `${activeAccountId}::`,
       folder,
-      query: q,
+      query: ftsQuery,
     });
     if (q !== searchQuery || folder !== currentFolder) return;
-    bodyHits = hits.filter((h) => h.in_body);
+    bodyHits = hits.filter((h) => h.in_body && matchesParsedSearch(h, parsed));
   } catch {
     bodyHits = [];
   }
@@ -5778,8 +5843,8 @@ function renderGlobalHits(): void {
   messagesList.innerHTML = "";
   messagesEmpty.textContent =
     searchScope === "accounts"
-      ? "Сорока ничего не нашла во всех ящиках"
-      : "Сорока ничего не нашла во всех папках";
+      ? "Ничего не найдено во всех ящиках"
+      : "Ничего не найдено во всех папках";
   messagesEmpty.classList.toggle("hidden", globalHits.length > 0);
   for (const item of globalHits) {
     const m: MessageHeader = {
@@ -5810,14 +5875,14 @@ function renderGlobalHits(): void {
 
 /** Текст пустого списка: distinguishes «пусто» и «сервер не отдал письма» — TASK-034. */
 function emptyListText(): string {
-  if (searchQuery) return "Сорока ничего не нашла";
+  if (searchQuery) return "Ничего не найдено";
   if (listFilter !== "all" && currentMessages.length > 0) {
     return "По выбранному фильтру писем нет";
   }
   if (folderTotals.total > 0 && folderTotals.fetched === 0) {
     return `На сервере ${folderTotals.total} писем, но сервер не отдал их содержимое — нажмите «Обновить» позже`;
   }
-  return "Сорока ещё в полёте — писем нет";
+  return "В папке нет писем";
 }
 
 /** Скелетон списка, пока папка грузится дольше мгновения (TASK-085). */
@@ -6374,6 +6439,7 @@ function selectMessage(m: MessageHeader): void {
   document
     .querySelectorAll<HTMLElement>("#messages li")
     .forEach((el) => el.classList.toggle("selected", el.dataset.uid === String(m.uid)));
+  renderConversationStrip(m);
   renderAnalysisCard(analyses.get(m.uid) ?? null);
   void loadBody(m.uid);
 }
@@ -7023,17 +7089,17 @@ async function checkMail(): Promise<void> {
     const res = await invoke<SyncPayload>("sync_inbox", { accountId: activeAccountId || null });
     if (res.offline) {
       if (statusMail) statusMail.textContent = `почта: офлайн, писем ${res.total}`;
-      showToast(`Сорока вернулась ни с чем (${res.error ?? "нет сети"}) — показываю кэш`);
+      showToast(`Нет сети (${res.error ?? "офлайн"}) — показываю кэш`);
     } else {
       if (statusMail) statusMail.textContent = `${pluralPisma(res.total)} в папке`;
-      showToast(`Сорока на хвосте принесла — ${res.fetched} писем`);
+      showToast(`Получено писем: ${res.fetched}`);
     }
     currentFolder = folderKeyOf(activeAccountId, "INBOX");
     await refreshMail();
     void refreshUnreadFromServer();
   } catch (err) {
     if (statusMail) statusMail.textContent = "почта: ошибка";
-    showToast(`Сорока вернулась ни с чем: ${String(err)}`);
+    showToast(`Не удалось проверить почту: ${String(err)}`);
   } finally {
     if (mailBtn) mailBtn.disabled = false;
   }
@@ -7089,7 +7155,9 @@ function applyTheme(theme: ThemeName, persist = true): void {
   const btn = document.getElementById("theme-btn");
   if (btn) {
     const next = theme === "dark" ? "light" : "dark";
-    btn.textContent = next === "light" ? "☀" : "🌙";
+    btn.innerHTML = next === "light"
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
     btn.title = next === "light" ? "Светлая тема" : "Тёмная тема";
     btn.setAttribute("aria-label", btn.title);
   }
@@ -7327,8 +7395,8 @@ function openMsgMenu(x: number, y: number, m: MessageHeader): void {
     add(`В корзину (${n})`, () => void bulkAction("trash"));
     add(`Прочитано (${n})`, () => void bulkAction("seen"));
     add(`Непрочитано (${n})`, () => void bulkAction("unseen"));
-    add(`⚑ Важное (${n})`, () => void bulkAction("flag"));
-    add(`Снять ⚑ (${n})`, () => void bulkAction("unflag"));
+    add(`Важное (${n})`, () => void bulkAction("flag"));
+    add(`Снять флаг (${n})`, () => void bulkAction("unflag"));
     add("Снять выделение", () => clearMulti());
     menu.classList.remove("hidden");
     menu.style.left = `${Math.min(x, window.innerWidth - 240)}px`;
@@ -7901,6 +7969,7 @@ function modalOpen(): boolean {
     shown(composeOverlay as HTMLElement | null) ||
     shown(document.getElementById("event-overlay")) ||
     shown(document.getElementById("calendar-view")) ||
+    shown(document.getElementById("smart-feed-view")) ||
     shown(document.getElementById("contacts-overlay"))
   );
 }
@@ -9533,7 +9602,7 @@ window.addEventListener("DOMContentLoaded", () => {
   void listen<{ analyzed: number; important: number }>("ai-done", (e) => {
     if (statusAi) statusAi.textContent = "";
     if (e.payload.important > 0) {
-      showToast(`Сорока нашла ${e.payload.important} важных писем`);
+      showToast(`Найдено важных писем: ${e.payload.important}`);
     }
   });
   let searchTimer: number | undefined;
@@ -9542,6 +9611,7 @@ window.addEventListener("DOMContentLoaded", () => {
   };
   searchBox?.addEventListener("input", () => {
     updateSearchClear();
+    hideSearchHistory();
     if (searchTimer !== undefined) window.clearTimeout(searchTimer);
     searchTimer = window.setTimeout(() => {
       searchQuery = (searchBox?.value ?? "").trim().toLowerCase();
@@ -9552,6 +9622,27 @@ window.addEventListener("DOMContentLoaded", () => {
         scheduleBodySearch();
       }
     }, 150);
+  });
+  searchBox?.addEventListener("focus", () => {
+    if (!(searchBox?.value ?? "").trim()) renderSearchHistory();
+  });
+  searchBox?.addEventListener("blur", () => {
+    window.setTimeout(hideSearchHistory, 160);
+  });
+  searchBox?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const q = (searchBox?.value ?? "").trim();
+      if (q) {
+        pushSearchHistory(q);
+        searchQuery = q.toLowerCase();
+        hideSearchHistory();
+        if (searchScope !== "folder") void runGlobalSearch();
+        else {
+          renderMessages();
+          scheduleBodySearch();
+        }
+      }
+    }
   });
   searchClear?.addEventListener("click", () => {
     if (searchBox) {
@@ -9575,6 +9666,16 @@ window.addEventListener("DOMContentLoaded", () => {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (isCommandPaletteOpen()) {
+        closeCommandPalette();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (isShortcutsHelpOpen()) {
+        closeShortcutsHelp();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (eventOverlay && !eventOverlay.classList.contains("hidden")) {
         closeEventForm();
         e.stopImmediatePropagation();
@@ -9586,6 +9687,16 @@ window.addEventListener("DOMContentLoaded", () => {
         return;
       }
       closeCompose();
+    }
+    if ((e.ctrlKey || e.metaKey) && keyIs(e, "k")) {
+      e.preventDefault();
+      toggleCommandPalette();
+      return;
+    }
+    if (e.key === "?" && !isTypingTarget(e.target) && !modalOpen() && !isCommandPaletteOpen()) {
+      e.preventDefault();
+      toggleShortcutsHelp();
+      return;
     }
     if (e.ctrlKey && keyIs(e, "n")) {
       e.preventDefault();
@@ -9650,6 +9761,11 @@ window.addEventListener("DOMContentLoaded", () => {
     if (e.target === eventOverlay) closeEventForm();
   });
   document.addEventListener("keydown", (e) => {
+    const sf = document.getElementById("smart-feed-view");
+    if (e.key === "Escape" && sf && !sf.classList.contains("hidden")) {
+      closeSmartFeed();
+      return;
+    }
     if (e.key === "Escape" && calendarView && !calendarView.classList.contains("hidden")) {
       closeCalendar();
     }
@@ -9665,6 +9781,9 @@ window.addEventListener("DOMContentLoaded", () => {
   initToastAction();
   initComposeDrop();
   initLayout();
+  initRecipientChips();
+  initSmartFeed();
+  initCommandPalette(buildPaletteCommands);
   wireAppRail();
   document.getElementById("density-toggle")?.addEventListener("click", () => {
     const next = !document.body.classList.contains("dense-list");
@@ -9697,19 +9816,29 @@ function wireAppRail(): void {
   const rail = document.getElementById("app-rail");
   if (!rail) return;
   const mailBtn = document.getElementById("rail-mail");
+  const feedBtn = document.getElementById("rail-feed");
   const calBtn = document.getElementById("rail-cal");
   const contactsBtn = document.getElementById("rail-contacts");
   const themeBtn = document.getElementById("rail-theme");
   const settingsBtnRail = document.getElementById("rail-settings");
+  const sfView = document.getElementById("smart-feed-view");
 
   const syncActive = (): void => {
     const calOpen = Boolean(calendarView && !calendarView.classList.contains("hidden"));
-    mailBtn?.classList.toggle("on", !calOpen);
+    const feedOpen = Boolean(sfView && !sfView.classList.contains("hidden"));
+    mailBtn?.classList.toggle("on", !calOpen && !feedOpen);
+    feedBtn?.classList.toggle("on", feedOpen);
     calBtn?.classList.toggle("on", calOpen);
   };
 
   mailBtn?.addEventListener("click", () => {
+    if (sfView && !sfView.classList.contains("hidden")) closeSmartFeed();
     if (calendarView && !calendarView.classList.contains("hidden")) closeCalendar();
+    syncActive();
+  });
+  feedBtn?.addEventListener("click", () => {
+    if (sfView?.classList.contains("hidden")) void openSmartFeed();
+    else closeSmartFeed();
     syncActive();
   });
   calBtn?.addEventListener("click", () => {
@@ -9733,7 +9862,349 @@ function wireAppRail(): void {
       attributeFilter: ["class"],
     });
   }
+  if (sfView) {
+    new MutationObserver(syncActive).observe(sfView, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
   const currentTheme = (document.documentElement.dataset.theme === "dark" ? "dark" : "light") as ThemeName;
   syncRailThemeBtn(currentTheme);
   syncActive();
+}
+
+/* ===== TASK-120..123: Search history, Conversation strip, Recipient chips, Smart Feed, Command Palette ===== */
+let smartFeed: SmartFeedController | null = null;
+let convStripExpanded = false;
+let convStripThreadKey = "";
+
+function accountLabelForFolder(folderKey: string): string {
+  const { accountId } = splitFolderKey(folderKey);
+  const acc = accounts.find((a) => a.id === accountId);
+  return acc ? acc.email : accountId || "Почта";
+}
+
+function hideSearchHistory(): void {
+  document.getElementById("search-history")?.classList.add("hidden");
+}
+
+function renderSearchHistory(): void {
+  const el = document.getElementById("search-history");
+  if (!el || !searchBox) return;
+  const items = loadSearchHistory();
+  el.innerHTML = "";
+  const header = document.createElement("div");
+  header.className = "sh-head";
+  header.textContent = items.length > 0 ? "Недавние запросы" : "Быстрые фильтры";
+  el.appendChild(header);
+  for (const q of items) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sh-item";
+    b.textContent = q;
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      searchBox.value = q;
+      searchQuery = q.toLowerCase();
+      document.querySelector<HTMLElement>("#search-clear")?.classList.remove("hidden");
+      hideSearchHistory();
+      if (searchScope !== "folder") void runGlobalSearch();
+      else {
+        renderMessages();
+        scheduleBodySearch();
+      }
+    });
+    el.appendChild(b);
+  }
+  const hints: Array<[string, string]> = [
+    ["has:attach", "Письма с вложениями"],
+    ["from:", "Фильтр по отправителю (пример: from:1c.ru)"],
+  ];
+  for (const [token, desc] of hints) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sh-item sh-hint";
+    const k = document.createElement("span");
+    k.className = "sh-tok";
+    k.textContent = token;
+    const d = document.createElement("span");
+    d.textContent = desc;
+    b.append(k, d);
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      searchBox.value = token;
+      searchBox.focus();
+      if (token === "has:attach") {
+        searchQuery = token;
+        document.querySelector<HTMLElement>("#search-clear")?.classList.remove("hidden");
+        hideSearchHistory();
+        renderMessages();
+      } else {
+        hideSearchHistory();
+      }
+    });
+    el.appendChild(b);
+  }
+  el.classList.remove("hidden");
+}
+
+function renderConversationStrip(m: MessageHeader): void {
+  const strip = document.getElementById("conversation-strip");
+  if (!strip) return;
+  const key = threadKeyOf(m);
+  const peers = currentMessages
+    .filter((x) => threadKeyOf(x) === key)
+    .sort((a, b) => Date.parse(a.date || "") - Date.parse(b.date || ""));
+  if (peers.length < 2) {
+    strip.classList.add("hidden");
+    strip.innerHTML = "";
+    convStripThreadKey = "";
+    convStripExpanded = false;
+    return;
+  }
+  if (convStripThreadKey !== key) {
+    convStripThreadKey = key;
+    convStripExpanded = false;
+  }
+  strip.classList.remove("hidden");
+  strip.innerHTML = "";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "conv-toggle";
+  const arrow = convStripExpanded ? "▾" : "▸";
+  toggle.textContent = `${arrow} Переписка: ${peers.length} писем в папке`;
+  toggle.addEventListener("click", () => {
+    convStripExpanded = !convStripExpanded;
+    renderConversationStrip(m);
+  });
+  strip.appendChild(toggle);
+  if (convStripExpanded) {
+    const list = document.createElement("div");
+    list.className = "conv-list";
+    for (const peer of peers) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `conv-item${peer.uid === m.uid ? " current" : ""}`;
+      const from = document.createElement("span");
+      from.className = "conv-from";
+      from.textContent = peer.from;
+      const date = document.createElement("span");
+      date.className = "conv-date";
+      date.textContent = shortTime(peer.date);
+      const subj = document.createElement("span");
+      subj.className = "conv-subj";
+      subj.textContent = peer.subject;
+      btn.append(from, subj, date);
+      btn.addEventListener("click", () => {
+        if (peer.uid !== m.uid) selectMessage(peer);
+      });
+      list.appendChild(btn);
+    }
+    strip.appendChild(list);
+  }
+}
+
+function renderRecipientChips(): void {
+  const wrap = document.getElementById("compose-to-chips");
+  if (!wrap || !composeTo) return;
+  const tokens = parseRecipientTokens(composeTo.value);
+  wrap.innerHTML = "";
+  wrap.classList.toggle("hidden", tokens.length === 0);
+  if (tokens.length === 0) return;
+  const knownEmails = new Set<string>();
+  for (const c of contacts) knownEmails.add(c.email.trim().toLowerCase());
+  for (const a of accounts) knownEmails.add(a.email.trim().toLowerCase());
+  tokens.forEach((tok, idx) => {
+    const chip = document.createElement("span");
+    const valid = isValidEmail(tok);
+    const known = knownEmails.has(tok.toLowerCase());
+    const cls = ["rcpt-chip"];
+    if (!valid) cls.push("invalid");
+    else if (contacts.length > 0 && !known) cls.push("unknown");
+    chip.className = cls.join(" ");
+    if (!valid) chip.title = "Проверьте формат адреса";
+    else if (contacts.length > 0 && !known) chip.title = "Новый адрес — нет в адресной книге";
+    const label = document.createElement("span");
+    label.textContent = tok;
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "rcpt-rm";
+    rm.textContent = "×";
+    rm.title = "Убрать получателя";
+    rm.addEventListener("click", () => {
+      const next = tokens.filter((_, i) => i !== idx);
+      composeTo.value = next.join(", ");
+      renderRecipientChips();
+      composeTo.focus();
+    });
+    chip.append(label, rm);
+    wrap.appendChild(chip);
+  });
+}
+
+function initRecipientChips(): void {
+  if (!composeTo) return;
+  composeTo.addEventListener("blur", () => renderRecipientChips());
+  composeTo.addEventListener("input", () => {
+    const v = composeTo.value;
+    if (v.includes(",") || v.includes(";") || v.includes("\n")) {
+      renderRecipientChips();
+    } else if (!v.trim()) {
+      renderRecipientChips();
+    }
+  });
+  composeTo.addEventListener("paste", () => {
+    window.setTimeout(renderRecipientChips, 0);
+  });
+}
+
+function isoDateOrEmpty(raw: string): string {
+  const m = raw.match(/(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : "";
+}
+
+function initSmartFeed(): void {
+  const host = document.getElementById("smart-feed-view");
+  if (!host) return;
+  smartFeed = new SmartFeedController(host, {
+    onOpenInMail: (item: SmartFeedItem) => {
+      closeSmartFeed();
+      void (async () => {
+        if (item.folder !== currentFolder) await selectFolder(item.folder);
+        const found = currentMessages.find((x) => x.uid === item.uid);
+        if (found) selectMessage(found);
+        else showToast("Письмо не в кэше этой папки — обновите папку");
+      })();
+    },
+    onReply: (item: SmartFeedItem) => {
+      const subj = /^re:/i.test(item.subject) ? item.subject : `Re: ${item.subject}`;
+      openCompose({
+        title: subj,
+        to: item.from,
+        subject: subj,
+        reply: { folder: item.folder, uid: item.uid, subject: item.subject, from: item.from },
+      });
+    },
+    onAddCalendar: (item: SmartFeedItem, label: string) => {
+      const day = isoDateOrEmpty(label) || new Date().toISOString().slice(0, 10);
+      openEventForm({
+        title: item.subject,
+        start: day,
+        end: "",
+        time: "",
+        description: item.analysis?.summary ? `${item.analysis.summary}\n\nОт: ${item.from}` : `От: ${item.from}`,
+        folder: item.folder,
+        uid: item.uid,
+      });
+    },
+    onToast: (msg: string) => showToast(msg),
+    onRefreshBadge: (replyCount: number) => {
+      const badge = document.getElementById("rail-feed-badge");
+      if (!badge) return;
+      badge.classList.toggle("hidden", replyCount <= 0);
+      badge.textContent = replyCount > 99 ? "99+" : String(replyCount);
+    },
+    shortTime: (raw: string) => shortTime(raw),
+    accountLabel: (folderKey: string) => accountLabelForFolder(folderKey),
+  });
+  if (
+    !document.body.classList.contains("compose-window") &&
+    !document.body.classList.contains("reader-window") &&
+    !document.body.classList.contains("settings-window") &&
+    !document.body.classList.contains("contacts-window")
+  ) {
+    window.setTimeout(() => {
+      void smartFeed?.load();
+    }, 1800);
+  }
+}
+
+async function openSmartFeed(): Promise<void> {
+  calendarView?.classList.add("hidden");
+  document.getElementById("app")?.classList.add("hidden");
+  const sf = document.getElementById("smart-feed-view");
+  sf?.classList.remove("hidden");
+  await smartFeed?.load();
+}
+
+function closeSmartFeed(): void {
+  document.getElementById("smart-feed-view")?.classList.add("hidden");
+  const calOpen = Boolean(calendarView && !calendarView.classList.contains("hidden"));
+  if (!calOpen) document.getElementById("app")?.classList.remove("hidden");
+}
+
+function buildPaletteCommands(): PaletteCommand[] {
+  const cmds: PaletteCommand[] = [
+    { id: "nav-mail", label: "Перейти в Почту", group: "Навигация", keywords: "mail inbox", run: () => { closeSmartFeed(); closeCalendar(); } },
+    { id: "nav-feed", label: "Открыть Умную ленту", group: "Навигация", keywords: "feed smart triage лента", run: () => void openSmartFeed() },
+    { id: "nav-cal", label: "Открыть Календарь", group: "Навигация", keywords: "calendar", run: () => void openCalendar() },
+    { id: "nav-contacts", label: "Открыть Контакты", group: "Навигация", keywords: "contacts addressbook адресная книга", run: () => openContactsWindow() },
+    { id: "act-compose", label: "Написать письмо", group: "Действия", hint: "Ctrl+N", keywords: "new compose", run: () => openCompose() },
+    { id: "act-check", label: "Проверить почту", group: "Действия", hint: "Ctrl+R", keywords: "sync refresh обновить", run: () => void checkMail() },
+    { id: "act-theme", label: "Переключить тему (светлая / тёмная)", group: "Действия", keywords: "theme dark light", run: () => document.getElementById("theme-btn")?.click() },
+    { id: "act-density", label: "Переключить плотный список", group: "Действия", keywords: "dense compact view", run: () => document.getElementById("density-toggle")?.click() },
+    { id: "act-help", label: "Показать горячие клавиши", group: "Справка", hint: "?", keywords: "shortcuts keys help", run: () => toggleShortcutsHelp() },
+    { id: "set-general", label: "Настройки: Ящики и подключение", group: "Настройки", keywords: "accounts imap smtp", run: () => openSettingsWindow("accounts") },
+    { id: "set-ai", label: "Настройки: ИИ и промпты", group: "Настройки", keywords: "ai gigachat prompt", run: () => openSettingsWindow("ai") },
+    { id: "set-view", label: "Настройки: Внешний вид", group: "Настройки", keywords: "appearance font theme", run: () => openSettingsWindow("appearance") },
+    { id: "flt-attach", label: "Поиск: письма с вложениями (has:attach)", group: "Поиск", keywords: "attachment file", run: () => {
+      if (searchBox) {
+        closeSmartFeed();
+        closeCalendar();
+        searchBox.value = "has:attach";
+        searchQuery = "has:attach";
+        document.querySelector<HTMLElement>("#search-clear")?.classList.remove("hidden");
+        renderMessages();
+      }
+    }},
+    { id: "flt-from", label: "Поиск по отправителю (from:)", group: "Поиск", keywords: "sender from", run: () => {
+      if (searchBox) {
+        closeSmartFeed();
+        closeCalendar();
+        searchBox.value = "from:";
+        searchBox.focus();
+      }
+    }},
+  ];
+  if (currentMessage) {
+    const m = currentMessage;
+    cmds.push(
+      { id: "msg-reply", label: "Ответить на текущее письмо", group: "Текущее письмо", run: () => replyBtn?.click() },
+      { id: "msg-fwd", label: "Переслать текущее письмо", group: "Текущее письмо", run: () => forwardBtn?.click() },
+      { id: "msg-ai", label: "Разобрать письмо ИИ", group: "Текущее письмо", run: () => aiBtn?.click() },
+      { id: "msg-tr", label: "Перевести письмо", group: "Текущее письмо", run: () => translateBtn?.click() },
+      { id: "msg-flag", label: m.flagged ? "Снять отметку «Важное»" : "Отметить «Важным»", group: "Текущее письмо", run: () => void toggleFlag(m) },
+      { id: "msg-spam", label: "В спам", group: "Текущее письмо", run: () => requestSpam(m) },
+      { id: "msg-trash", label: "В корзину", group: "Текущее письмо", run: () => trashBtn?.click() },
+      { id: "msg-pop", label: "Открыть в отдельном окне", group: "Текущее письмо", run: () => openMessageWindow(m) },
+    );
+  }
+  for (const acc of accounts) {
+    cmds.push({
+      id: `acc-${acc.id}`,
+      label: `Ящик: ${acc.email}`,
+      group: "Ящики",
+      keywords: acc.email,
+      run: () => {
+        closeSmartFeed();
+        closeCalendar();
+        void selectFolder(folderKeyOf(acc.id, "INBOX"));
+      },
+    });
+  }
+  for (const f of lastFolders.slice(0, 12)) {
+    const label = folderDisplay(f.name);
+    cmds.push({
+      id: `fld-${f.name}`,
+      label: `Папка: ${label}`,
+      group: "Папки",
+      keywords: `${f.name} ${label}`,
+      run: () => {
+        closeSmartFeed();
+        closeCalendar();
+        void selectFolder(folderKeyOf(activeAccountId, f.name));
+      },
+    });
+  }
+  return cmds;
 }
