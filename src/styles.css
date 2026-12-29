@@ -7470,9 +7470,59 @@ html[data-theme="dark"] #messages li.m-row.multi:hover {
    Row 2: [cat-dot?] Subject (full width)         Category label  [star]
    ========================================================================= */
 
-/* Hide return email inline span outside dense mode to preserve normal cards */
+/* Full list: show sender return address <email> inline (matching dense mode),
+   and auto-hide when the middle column is narrow (< 360px). */
+#messages {
+  container-type: inline-size;
+  container-name: msg-list;
+}
+
+body:not(.dense-list) #messages li.m-row .meta,
+html[data-theme="light"] body:not(.dense-list) #messages li.m-row .meta,
+html[data-theme="dark"] body:not(.dense-list) #messages li.m-row .meta {
+  padding-right: 118px;
+  overflow: hidden;
+}
+
+body:not(.dense-list) #messages li.m-row:has(.clip) .meta,
+html[data-theme="light"] body:not(.dense-list) #messages li.m-row:has(.clip) .meta,
+html[data-theme="dark"] body:not(.dense-list) #messages li.m-row:has(.clip) .meta {
+  padding-right: 134px;
+}
+
+body:not(.dense-list) #messages li.m-row .from {
+  flex: 0 1 auto;
+  max-width: 240px;
+  min-width: 0;
+}
+
+body:not(.dense-list) #messages li.m-row .from:only-child,
+body:not(.dense-list) #messages li.m-row .from.full-raw {
+  flex: 1 1 auto;
+  max-width: none;
+}
+
 body:not(.dense-list) #messages li.m-row .from-addr {
-  display: none !important;
+  display: inline-block;
+  font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text3);
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container msg-list (max-width: 360px) {
+  body:not(.dense-list) #messages li.m-row .from-addr {
+    display: none;
+  }
+  body:not(.dense-list) #messages li.m-row .from {
+    flex: 1 1 auto;
+    max-width: none;
+  }
 }
 
 body.dense-list #messages li.m-row[hidden] {
