@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="1200" height="470" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+  <defs>
+    <filter id="cardSh" x="-8%" y="-8%" width="116%" height="122%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#0F2342" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5 1 8.5" fill="none" stroke="#8DA3C4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="470" rx="16" fill="#F4F7FC" stroke="#DCE5F3"/>
+
+  <!-- Header -->
+  <text x="48" y="48" font-size="20" font-weight="700" fill="#132A4A">Как работает ИИ в POS Mail</text>
+  <text x="48" y="70" font-size="13" fill="#5F6B7A">GigaChat-4 (Cloud.ru Foundation Models) помогает с рутиной — окончательные решения всегда принимает человек</text>
+
+  <!-- Step 1: Local Mail -->
+  <g filter="url(#cardSh)">
+    <rect x="48" y="122" width="210" height="232" rx="12" fill="#FFFFFF" stroke="#DFE6F0"/>
+  </g>
+  <rect x="68" y="142" width="38" height="38" rx="9" fill="#E8F0FA"/>
+  <rect x="78" y="154" width="18" height="14" rx="2.5" fill="none" stroke="#1456A5" stroke-width="1.8"/>
+  <path d="M78 156l9 6 9-6" fill="none" stroke="#1456A5" stroke-width="1.6"/>
+  <text x="68" y="206" font-size="14.5" font-weight="700" fill="#132A4A">1. Ваша почта</text>
+  <text x="68" y="228" font-size="12" fill="#5F6B7A">IMAP/SMTP напрямую</text>
+  <text x="68" y="246" font-size="12" fill="#5F6B7A">и кэш в SQLite на диске</text>
+  <line x1="68" y1="266" x2="238" y2="266" stroke="#EEF2F8"/>
+  <g font-size="11.5" fill="#3F4854">
+    <text x="68" y="288">• Без посредников</text>
+    <text x="68" y="308">• Без загрузки в чужое</text>
+    <text x="76" y="324">почтовое облако</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <path d="M262 238h44" stroke="#8DA3C4" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Step 2: GigaChat-4 Core -->
+  <g filter="url(#cardSh)">
+    <rect x="316" y="110" width="268" height="256" rx="14" fill="#1456A5"/>
+  </g>
+  <rect x="338" y="132" width="42" height="42" rx="10" fill="rgba(255,255,255,0.16)"/>
+  <path d="M359 143l2.6 6.4 6.4 2.6-6.4 2.6-2.6 6.4-2.6-6.4-6.4-2.6 6.4-2.6z" fill="#FFFFFF"/>
+  <text x="338" y="202" font-size="16" font-weight="700" fill="#FFFFFF">2. GigaChat-4 (cloud.ru)</text>
+  <text x="338" y="222" font-family="Consolas, monospace" font-size="10.8" fill="#CFE0FA">GigaChat-4-708B-A41</text>
+  <line x1="338" y1="238" x2="562" y2="238" stroke="rgba(255,255,255,0.2)"/>
+  <g font-size="11.8" fill="#EEF4FD">
+    <text x="338" y="262">• Прямой Bearer API-ключ</text>
+    <text x="338" y="284">• Без OAuth и сертификатов</text>
+    <text x="338" y="306">• Автоповторы при 429 / 502</text>
+    <text x="338" y="328">• Запас токенов под reasoning</text>
+    <text x="338" y="350">• Обход прокси (no_proxy)</text>
+  </g>
+
+  <!-- Arrows 2 -> 3 -->
+  <path d="M588 180h46" stroke="#8DA3C4" stroke-width="2" marker-end="url(#arr)"/>
+  <path d="M588 238h46" stroke="#8DA3C4" stroke-width="2" marker-end="url(#arr)"/>
+  <path d="M588 296h46" stroke="#8DA3C4" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Step 3: Outcomes Grid -->
+  <g filter="url(#cardSh)">
+    <rect x="644" y="106" width="244" height="82" rx="10" fill="#FFFFFF" stroke="#DFE6F0"/>
+    <rect x="904" y="106" width="248" height="82" rx="10" fill="#FFFFFF" stroke="#DFE6F0"/>
+    <rect x="644" y="200" width="244" height="82" rx="10" fill="#FFFFFF" stroke="#DFE6F0"/>
+    <rect x="904" y="200" width="248" height="82" rx="10" fill="#FFFFFF" stroke="#DFE6F0"/>
+    <rect x="644" y="294" width="508" height="72" rx="10" fill="#FFFFFF" stroke="#DFE6F0"/>
+  </g>
+
+  <circle cx="666" cy="131" r="6" fill="#D14343"/>
+  <text x="680" y="135" font-size="13" font-weight="700" fill="#132A4A">Разбор и важность</text>
+  <text x="660" y="156" font-size="11.5" fill="#5F6B7A">Суть, категория, приоритет,</text>
+  <text x="660" y="172" font-size="11.5" fill="#5F6B7A">даты, сроки и список задач</text>
+
+  <circle cx="926" cy="131" r="6" fill="#1456A5"/>
+  <text x="940" y="135" font-size="13" font-weight="700" fill="#132A4A">Умная лента</text>
+  <text x="920" y="156" font-size="11.5" fill="#5F6B7A">Требует ответа · Сроки · Задачи</text>
+  <text x="920" y="172" font-size="11.5" fill="#5F6B7A">и защита чеков/банков от «шума»</text>
+
+  <circle cx="666" cy="225" r="6" fill="#2E7D54"/>
+  <text x="680" y="229" font-size="13" font-weight="700" fill="#132A4A">Черновик в вашем стиле</text>
+  <text x="660" y="250" font-size="11.5" fill="#5F6B7A">Учитывает ваши отправленные</text>
+  <text x="660" y="266" font-size="11.5" fill="#5F6B7A">письма и цитату оригинала</text>
+
+  <circle cx="926" cy="225" r="6" fill="#C26A2E"/>
+  <text x="940" y="229" font-size="13" font-weight="700" fill="#132A4A">Перевод и редактура</text>
+  <text x="920" y="250" font-size="11.5" fill="#5F6B7A">Перевод письма на русский</text>
+  <text x="920" y="266" font-size="11.5" fill="#5F6B7A">и улучшение делового тона</text>
+
+  <circle cx="666" cy="322" r="6" fill="#6D4AFF"/>
+  <text x="680" y="326" font-size="13" font-weight="700" fill="#132A4A">Подписи, контакты и свои промпты</text>
+  <text x="660" y="347" font-size="11.5" fill="#5F6B7A">3 варианта улучшенной подписи · автозаполнение карточки контакта · настройка всех промптов и категорий прямо в UI</text>
+
+  <!-- Bottom Guarantee Banner -->
+  <rect x="48" y="396" width="1104" height="48" rx="10" fill="#EBF5EF" stroke="#C5E3D0"/>
+  <path d="M74 410l10 3.5v6c0 5.5-4.3 9.2-10 10.5-5.7-1.3-10-5-10-10.5v-6z" fill="#2E7D54"/>
+  <path d="M70 420l3 3 5.5-5.5" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="96" y="424.5" font-size="13" font-weight="600" fill="#184E32">ИИ предлагает — человек решает:</text>
+  <text x="322" y="424.5" font-size="12.5" fill="#2B5F43">ни одного автоматического удаления, перемещения или отправки писем. Ключ хранится только на вашем ПК.</text>
+</svg>
