@@ -716,17 +716,17 @@
             <div id="view-ai" class="settings-view hidden">
               <div class="sv-head">
                 <div>
-                  <h2>ИИ (GigaChat)</h2>
-                  <p class="sv-hint">Ключ авторизации берётся в личном кабинете GigaChat (Sber Studio) → «Настройки API» → «Ключ авторизации». Хранится только на этом компьютере.</p>
+                  <h2>ИИ (GigaChat-4 · cloud.ru)</h2>
+                  <p class="sv-hint">API-ключ берётся в личном кабинете Cloud.ru Foundation Models. Модель по умолчанию: <code>GigaChat/GigaChat-4-708B-A41</code>. Ключ хранится только на этом компьютере.</p>
                 </div>
               </div>
               <div id="gc-status-wrap" class="sv-banner">
                 <p id="gc-status" class="sv-banner-text"></p>
               </div>
               <div class="sv-card">
-                <div class="sv-card-title">Ключ авторизации</div>
-                <label class="sv-field">Base64-ключ
-                  <input id="gc-key" type="password" autocomplete="off" placeholder="вставьте ключ авторизации" />
+                <div class="sv-card-title">API-ключ cloud.ru</div>
+                <label class="sv-field">API-ключ
+                  <input id="gc-key" type="password" autocomplete="off" placeholder="вставьте API-ключ cloud.ru" />
                 </label>
                 <label class="sv-check"><input id="gc-show" type="checkbox" /> Показать ключ</label>
                 <div class="sv-actions">
@@ -736,7 +736,7 @@
               </div>
               <div class="sv-card">
                 <div class="sv-card-title">Где хранится</div>
-                <p class="sv-hint" style="margin:0">Файл: <code>%APPDATA%\Soroka\gigachat.json</code>. Если задана переменная окружения <code>SOROKA_GIGACHAT_KEY</code>, она важнее файла.</p>
+                <p class="sv-hint" style="margin:0">Файл: <code>%APPDATA%\Soroka\gigachat.json</code>. Переменные окружения <code>CLOUDRU_API_KEY</code> и <code>SOROKA_GIGACHAT_KEY</code> имеют приоритет над файлом; модель можно переопределить через <code>CLOUDRU_MODEL</code>.</p>
               </div>
               <div class="sv-card sv-danger-zone">
                 <div class="sv-card-title">Опасная зона</div>
