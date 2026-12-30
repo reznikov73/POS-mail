@@ -1,26 +1,26 @@
-//! GigaChat: краткое резюме письма (TASK-009).
-//! Механизм: OAuth (ngw.devices.sberbank.ru) -> chat/completions
-//! (gigachat.devices.sberbank.ru); корневой сертификат Минцифры вкомпилирован.
+//! GigaChat-4 через Cloud.ru Foundation Models (OpenAI-совместимый API).
+//! Эндпоинт: https://foundation-models.api.cloud.ru/v1/chat/completions
+//! Модель по умолчанию: GigaChat/GigaChat-4-708B-A41 (переопределяется CLOUDRU_MODEL).
+//! Прямой Bearer-ключ без OAuth, RqUID и корневого сертификата Минцифры.
 
 use super::AiError;
 use serde::{Deserialize, Serialize};
-use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
-const OAUTH_URL: &str = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
-const CHAT_URL: &str = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions";
-const CA_PEM: &[u8] = include_bytes!("../../certs/russian_trusted_root_ca.pem");
+const CHAT_URL: &str = "https://foundation-models.api.cloud.ru/v1/chat/completions";
+const DEFAULT_MODEL: &str = "GigaChat/GigaChat-4-708B-A41";
+/// Запас токенов для reasoning-модели GigaChat-4, чтобы рассуждения не съедали content.
+const MIN_REASONING_MAX_TOKENS: u32 = 2048;
 /// Обрезка письма перед отправкой в модель (защита запроса).
 pub const INPUT_LIMIT: usize = 4000;
 
-static TOKEN: Mutex<Option<(String, i64)>> = Mutex::new(None);
+const RETRY_BACKOFFS_MS: [u64; 3] = [1000, 2500, 5000];
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
+/// Общий HTTP-клиент: переиспользует соединения и обходит системный/VPN-прокси.
+static HTTP_CLIENT: OnceLock<Result<reqwest::blocking::Client, String>> = OnceLock::new();
+/// Сериализация запросов: не допускает параллельной бомбардировки шлюза.
+static REQUEST_LOCK: Mutex<()> = Mutex::new(());
 
 /// Разбор JSON конфига {"api_key": "..."} (вынесено для тестов).
 pub fn parse_api_key(raw: &str) -> Option<String> {
@@ -40,13 +40,26 @@ pub fn key_path() -> Option<std::path::PathBuf> {
 }
 
 fn env_key() -> Option<String> {
-    std::env::var("SOROKA_GIGACHAT_KEY")
-        .ok()
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
+    for var in ["CLOUDRU_API_KEY", "SOROKA_GIGACHAT_KEY"] {
+        if let Ok(val) = std::env::var(var) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
 }
 
-/// Ключ: env SOROKA_GIGACHAT_KEY или %APPDATA%\Soroka\gigachat.json.
+fn model_name() -> String {
+    std::env::var("CLOUDRU_MODEL")
+        .ok()
+        .map(|m| m.trim().to_string())
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| DEFAULT_MODEL.to_string())
+}
+
+/// Ключ: env CLOUDRU_API_KEY, затем SOROKA_GIGACHAT_KEY, затем %APPDATA%\Soroka\gigachat.json.
 pub fn load_api_key() -> Result<String, AiError> {
     if let Some(k) = env_key() {
         return Ok(k);
@@ -111,103 +124,73 @@ pub fn clear_api_key() -> Result<(), AiError> {
     Ok(())
 }
 
-/// Сбрасывает кэш токена — после смены ключа (TASK-041).
-pub fn reset_token() {
-    if let Ok(mut guard) = TOKEN.lock() {
-        *guard = None;
-    }
-}
+/// Заглушка для совместимости: у cloud.ru нет OAuth-токена и его кэша.
+pub fn reset_token() {}
 
-/// Проверяет ключ получением токена (без расхода токенов модели).
+/// Проверяет ключ коротким пинг-запросом к GigaChat-4 (cloud.ru).
 pub fn check_api_key(key: &str) -> Result<(), AiError> {
-    fetch_token(key.trim()).map(|_| ())
-}
-
-fn client() -> Result<reqwest::blocking::Client, AiError> {
-    let cert = reqwest::Certificate::from_pem(CA_PEM)
-        .map_err(|e| AiError::Config(format!("сертификат: {e}")))?;
-    reqwest::blocking::Client::builder()
-        .add_root_certificate(cert)
-        .timeout(Duration::from_secs(90))
-        .build()
-        .map_err(|e| AiError::Network(e.to_string()))
-}
-
-/// Токен валиден, если до истечения больше минуты (вынесено для тестов).
-pub fn token_is_fresh(expires_at_ms: i64, now: i64) -> bool {
-    expires_at_ms - now > 60_000
-}
-
-fn fetch_token(key: &str) -> Result<(String, i64), AiError> {
-    let c = client()?;
-    let backoffs = [500u64, 1200u64];
-    let mut last_err = String::new();
-    for attempt in 0..=backoffs.len() {
-        let resp = c
-            .post(OAUTH_URL)
-            .header("Authorization", format!("Basic {key}"))
-            .header("RqUID", uuid::Uuid::new_v4().to_string())
-            .header("Accept", "application/json")
-            .form(&[("scope", "GIGACHAT_API_PERS")])
-            .send()
-            .map_err(|e| AiError::Network(e.to_string()))?;
-        let status = resp.status();
-        let text = resp.text().map_err(|e| AiError::Network(e.to_string()))?;
-        if status.is_success() {
-            let v: serde_json::Value =
-                serde_json::from_str(&text).map_err(|e| AiError::Api(e.to_string()))?;
-            let token = v
-                .get("access_token")
-                .and_then(|t| t.as_str())
-                .ok_or_else(|| AiError::Api("нет access_token".into()))?
-                .to_string();
-            let expires = v.get("expires_at").and_then(|t| t.as_i64()).unwrap_or(0);
-            return Ok((token, expires));
-        }
-        last_err = format_http_error(status, &text);
-        if is_retryable_status(status) && attempt < backoffs.len() {
-            tracing::warn!("GigaChat OAuth {status} (попытка {}), повтор...", attempt + 1);
-            std::thread::sleep(Duration::from_millis(backoffs[attempt]));
-            continue;
-        }
-        return Err(AiError::Auth(last_err));
+    let key = key.trim();
+    if key.is_empty() {
+        return Err(AiError::NoKey);
     }
-    Err(AiError::Auth(last_err))
+    send_chat_request(key, "Ответь одним словом: ОК", 0.0, 512).map(|_| ())
 }
 
-fn get_token(key: &str) -> Result<String, AiError> {
-    {
-        let guard = TOKEN
-            .lock()
-            .map_err(|_| AiError::Api("мьютекс токена".into()))?;
-        if let Some((t, exp)) = guard.as_ref()
-            && token_is_fresh(*exp, now_ms())
-        {
-            return Ok(t.clone());
-        }
+fn client() -> Result<&'static reqwest::blocking::Client, AiError> {
+    let res = HTTP_CLIENT.get_or_init(|| {
+        reqwest::blocking::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(120))
+            .build()
+            .map_err(|e| e.to_string())
+    });
+    match res {
+        Ok(c) => Ok(c),
+        Err(e) => Err(AiError::Network(e.clone())),
     }
-    let (token, expires) = fetch_token(key)?;
-    {
-        let mut guard = TOKEN
-            .lock()
-            .map_err(|_| AiError::Api("мьютекс токена".into()))?;
-        *guard = Some((token.clone(), expires));
-    }
-    Ok(token)
 }
 
-/// Разбор ответа chat/completions (вынесено для тестов).
+/// Минимальный лимит max_tokens с запасом под reasoning-токены GigaChat-4.
+fn effective_max_tokens(requested: u32) -> u32 {
+    requested.max(MIN_REASONING_MAX_TOKENS)
+}
+
+/// Разбор ответа chat/completions (игнорирует reasoning/reasoning_content).
 pub fn parse_chat_response(body: &str) -> Result<String, AiError> {
     let v: serde_json::Value =
         serde_json::from_str(body).map_err(|e| AiError::Api(e.to_string()))?;
-    let content = v
+    let choice = v
         .get("choices")
         .and_then(|c| c.get(0))
-        .and_then(|c| c.get("message"))
-        .and_then(|m| m.get("content"))
-        .and_then(|c| c.as_str())
         .ok_or_else(|| AiError::Api("неожиданный ответ модели".into()))?;
-    Ok(content.trim().to_string())
+    let finish_reason = choice
+        .get("finish_reason")
+        .and_then(|r| r.as_str())
+        .unwrap_or("");
+    let content = choice
+        .get("message")
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_str());
+    match content {
+        Some(text) => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                if finish_reason == "length" {
+                    Err(AiError::Api(
+                        "ответ модели обрезан по лимиту токенов до формирования текста".into(),
+                    ))
+                } else {
+                    Err(AiError::Api("модель вернула пустой ответ".into()))
+                }
+            } else {
+                Ok(trimmed.to_string())
+            }
+        }
+        None if finish_reason == "length" => Err(AiError::Api(
+            "ответ модели обрезан по лимиту токенов до формирования текста".into(),
+        )),
+        None => Err(AiError::Api("неожиданный ответ модели".into())),
+    }
 }
 
 /// Чистит markdown-разметку из ответа модели (## заголовки, * пункты) — TASK-009.
@@ -278,40 +261,90 @@ pub fn parse_analysis(text: &str) -> AiAnalysis {
     }
 }
 
-/// Один запрос к GigaChat: готовый промпт — текст ответа.
-pub fn complete(prompt: &str, temperature: f64, max_tokens: u32) -> Result<String, AiError> {
-    let key = load_api_key()?;
-    let token = get_token(&key)?;
+fn send_chat_request(
+    api_key: &str,
+    prompt: &str,
+    temperature: f64,
+    max_tokens: u32,
+) -> Result<String, AiError> {
     let c = client()?;
     let payload = serde_json::json!({
-        "model": "GigaChat",
+        "model": model_name(),
         "messages": [{"role": "user", "content": prompt}],
         "temperature": temperature,
-        "max_tokens": max_tokens,
+        "max_tokens": effective_max_tokens(max_tokens),
     });
-    let backoffs = [500u64, 1200u64];
+
+    // Держим мьютекс на время запроса и пауз повторов, чтобы фоновый разбор и UI не били в шлюз одновременно.
+    let _guard = REQUEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut last_err = String::new();
-    for attempt in 0..=backoffs.len() {
-        let resp = c
+
+    for attempt in 0..=RETRY_BACKOFFS_MS.len() {
+        let resp = match c
             .post(CHAT_URL)
-            .header("Authorization", format!("Bearer {token}"))
+            .header("Authorization", format!("Bearer {api_key}"))
+            .header("Accept", "application/json")
             .json(&payload)
             .send()
-            .map_err(|e| AiError::Network(e.to_string()))?;
+        {
+            Ok(r) => r,
+            Err(e) => {
+                let msg = e.to_string();
+                if attempt < RETRY_BACKOFFS_MS.len() {
+                    tracing::warn!(
+                        "GigaChat-4 сетевая ошибка (попытка {}): {msg}, повтор...",
+                        attempt + 1
+                    );
+                    std::thread::sleep(Duration::from_millis(RETRY_BACKOFFS_MS[attempt]));
+                    continue;
+                }
+                return Err(AiError::Network(msg));
+            }
+        };
+
         let status = resp.status();
-        let text = resp.text().map_err(|e| AiError::Network(e.to_string()))?;
+        let text = match resp.text() {
+            Ok(t) => t,
+            Err(e) => {
+                let msg = e.to_string();
+                if attempt < RETRY_BACKOFFS_MS.len() {
+                    tracing::warn!(
+                        "GigaChat-4 ошибка чтения ответа (попытка {}): {msg}, повтор...",
+                        attempt + 1
+                    );
+                    std::thread::sleep(Duration::from_millis(RETRY_BACKOFFS_MS[attempt]));
+                    continue;
+                }
+                return Err(AiError::Network(msg));
+            }
+        };
+
         if status.is_success() {
             return parse_chat_response(&text);
         }
+
         last_err = format_http_error(status, &text);
-        if is_retryable_status(status) && attempt < backoffs.len() {
-            tracing::warn!("GigaChat API {status} (попытка {}), повтор...", attempt + 1);
-            std::thread::sleep(Duration::from_millis(backoffs[attempt]));
+        if is_retryable_status(status) && attempt < RETRY_BACKOFFS_MS.len() {
+            tracing::warn!(
+                "GigaChat-4 API {status} (попытка {}), повтор...",
+                attempt + 1
+            );
+            std::thread::sleep(Duration::from_millis(RETRY_BACKOFFS_MS[attempt]));
             continue;
+        }
+        if matches!(status.as_u16(), 401 | 403) {
+            return Err(AiError::Auth(last_err));
         }
         return Err(AiError::Api(last_err));
     }
+
     Err(AiError::Api(last_err))
+}
+
+/// Один запрос к GigaChat-4 (cloud.ru): готовый промпт — текст ответа.
+pub fn complete(prompt: &str, temperature: f64, max_tokens: u32) -> Result<String, AiError> {
+    let key = load_api_key()?;
+    send_chat_request(&key, prompt, temperature, max_tokens)
 }
 
 /// Разбор письма по готовому промпту (TASK-020: промпт приходит из настроек).
@@ -475,23 +508,39 @@ fn strip_html_tags(s: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn format_error_body(body: &str) -> String {
+    let trimmed = body.trim();
+    let clean = if trimmed.contains('<') && trimmed.contains('>') {
+        strip_html_tags(trimmed)
+    } else {
+        trimmed.to_string()
+    };
+    trim_error(&clean)
+}
+
 fn format_http_error(status: reqwest::StatusCode, body: &str) -> String {
+    let detail = format_error_body(body);
     match status.as_u16() {
-        502 | 503 | 504 => format!(
-            "сервис GigaChat временно недоступен ({}). Повторите попытку через несколько секунд.",
+        502 | 503 | 504 => {
+            if detail.is_empty() {
+                format!(
+                    "сервис GigaChat-4 (cloud.ru) временно недоступен ({}). Повторите попытку через несколько секунд.",
+                    status.as_u16()
+                )
+            } else {
+                format!(
+                    "сервис GigaChat-4 (cloud.ru) временно недоступен ({}): {detail}",
+                    status.as_u16()
+                )
+            }
+        }
+        429 => "превышен лимит запросов GigaChat-4 (429). Подождите немного и повторите."
+            .to_string(),
+        401 | 403 => format!(
+            "ошибка авторизации cloud.ru ({}). Проверьте API-ключ в Настройках → ИИ.",
             status.as_u16()
         ),
-        429 => "превышен лимит запросов GigaChat (429). Подождите немного и повторите.".to_string(),
-        401 => "ошибка авторизации GigaChat (401). Проверьте ключ в Настройках.".to_string(),
-        _ => {
-            let trimmed = body.trim();
-            let clean = if trimmed.contains('<') && trimmed.contains('>') {
-                strip_html_tags(trimmed)
-            } else {
-                trimmed.to_string()
-            };
-            format!("{status}: {}", trim_error(&clean))
-        }
+        _ => format!("{status}: {detail}"),
     }
 }
 
@@ -503,7 +552,7 @@ fn trim_error(s: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Ручная проверка: реальный запрос в GigaChat за вариантами подписи.
+    /// Ручная проверка: реальный запрос в GigaChat-4 (cloud.ru) за вариантами подписи.
     /// Запуск: cargo test -- --ignored probe_signature_variants --nocapture
     #[test]
     #[ignore]
@@ -551,18 +600,58 @@ mod tests {
     }
 
     #[test]
-    fn token_freshness() {
-        assert!(token_is_fresh(1_000_000, 800_000));
-        assert!(!token_is_fresh(1_000_000, 999_999));
-        assert!(!token_is_fresh(0, 0));
-    }
-
-    #[test]
     fn parses_chat_response() {
         let ok = r#"{"choices": [{"message": {"role": "assistant", "content": " Резюме "}}]}"#;
         assert_eq!(parse_chat_response(ok).unwrap(), "Резюме");
+        let with_reasoning = r#"{"choices": [{"message": {"role": "assistant", "reasoning_content": "Думаю...", "content": " Ответ "}}]}"#;
+        assert_eq!(parse_chat_response(with_reasoning).unwrap(), "Ответ");
+        let empty = r#"{"choices": [{"message": {"role": "assistant", "reasoning_content": "Думаю...", "content": "   "}}]}"#;
+        assert!(parse_chat_response(empty).is_err());
+        let cut = r#"{"choices": [{"finish_reason": "length", "message": {"role": "assistant", "reasoning_content": "Думаю...", "content": null}}]}"#;
+        let err = parse_chat_response(cut).unwrap_err().to_string();
+        assert!(err.contains("обрезан"));
         assert!(parse_chat_response("{}").is_err());
         assert!(parse_chat_response("не json").is_err());
+    }
+
+    #[test]
+    fn enforces_min_reasoning_tokens() {
+        assert_eq!(effective_max_tokens(500), MIN_REASONING_MAX_TOKENS);
+        assert_eq!(effective_max_tokens(800), MIN_REASONING_MAX_TOKENS);
+        assert_eq!(effective_max_tokens(4096), 4096);
+    }
+
+    #[test]
+    fn classifies_retryable_statuses() {
+        for code in [429u16, 500, 502, 503, 504] {
+            let status = reqwest::StatusCode::from_u16(code).unwrap();
+            assert!(is_retryable_status(status), "status {code} must be retryable");
+        }
+        for code in [400u16, 401, 402, 403, 404, 413] {
+            let status = reqwest::StatusCode::from_u16(code).unwrap();
+            assert!(
+                !is_retryable_status(status),
+                "status {code} must not be retryable"
+            );
+        }
+    }
+
+    #[test]
+    fn formats_http_errors() {
+        let s502 = reqwest::StatusCode::from_u16(502).unwrap();
+        let msg = format_http_error(s502, "<html><body>Bad Gateway</body></html>");
+        assert!(msg.contains("502"));
+        assert!(msg.contains("Bad Gateway"));
+        assert!(!msg.contains("<html>"));
+
+        let s429 = reqwest::StatusCode::from_u16(429).unwrap();
+        assert!(format_http_error(s429, "").contains("429"));
+
+        let s401 = reqwest::StatusCode::from_u16(401).unwrap();
+        assert!(format_http_error(s401, "").contains("401"));
+
+        let s403 = reqwest::StatusCode::from_u16(403).unwrap();
+        assert!(format_http_error(s403, "").contains("403"));
     }
 
     #[test]

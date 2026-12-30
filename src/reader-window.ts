@@ -463,13 +463,43 @@ function buildReaderToolbar(
     }),
   );
 
+  const positionMoreMenu = (): void => {
+    if (moreMenu.classList.contains("hidden")) return;
+    const btnRect = moreBtn.getBoundingClientRect();
+    const menuRect = moreMenu.getBoundingClientRect();
+    const menuW = Math.max(menuRect.width, 196);
+    const menuH = menuRect.height;
+    const pad = 8;
+    const gap = 5;
+
+    let left = btnRect.right - menuW;
+    if (left < pad) left = btnRect.left;
+    if (left + menuW > window.innerWidth - pad) {
+      left = Math.max(pad, window.innerWidth - pad - menuW);
+    }
+
+    let top = btnRect.bottom + gap;
+    if (top + menuH > window.innerHeight - pad && btnRect.top - gap - menuH >= pad) {
+      top = btnRect.top - gap - menuH;
+    }
+    top = Math.max(pad, Math.min(top, window.innerHeight - pad - menuH));
+
+    moreMenu.style.left = `${Math.round(left)}px`;
+    moreMenu.style.top = `${Math.round(top)}px`;
+    moreMenu.style.right = "auto";
+  };
+
   moreBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    moreMenu.classList.toggle("hidden");
+    const willOpen = moreMenu.classList.contains("hidden");
+    moreMenu.classList.toggle("hidden", !willOpen);
+    if (willOpen) positionMoreMenu();
   });
   document.addEventListener("click", (e) => {
     if (!moreWrap.contains(e.target as Node)) moreMenu.classList.add("hidden");
   });
+  window.addEventListener("resize", () => moreMenu.classList.add("hidden"));
+  bar.addEventListener("scroll", () => moreMenu.classList.add("hidden"), { passive: true });
 
   moreWrap.append(moreBtn, moreMenu);
   rightGroup.append(moreWrap);
@@ -559,6 +589,8 @@ export async function initReaderWindow(deps: ReaderWindowDeps): Promise<void> {
   document.getElementById("message-list")?.classList.add("hidden");
   document.getElementById("status-bar")?.classList.add("hidden");
   document.querySelector(".msg-title.pane-drag")?.classList.remove("pane-drag");
+  // В отдельном окне своя верхняя панель действий (#reader-actions); дублирующая панель главного окна здесь не нужна.
+  document.querySelector("#message-view .msg-actions")?.remove();
 
   initReaderWindowChrome(deps);
   deps.initToastAction();

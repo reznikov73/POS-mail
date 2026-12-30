@@ -8,7 +8,7 @@ pub mod provider;
 #[derive(Debug, thiserror::Error)]
 pub enum AiError {
     #[error(
-        "не настроен ключ GigaChat: задайте SOROKA_GIGACHAT_KEY или %APPDATA%\\Soroka\\gigachat.json"
+        "не настроен API-ключ cloud.ru: задайте CLOUDRU_API_KEY, SOROKA_GIGACHAT_KEY или %APPDATA%\\Soroka\\gigachat.json"
     )]
     NoKey,
     #[error("ошибка конфигурации: {0}")]
