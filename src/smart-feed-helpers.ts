@@ -330,3 +330,72 @@ export function isMutedSender(from: string, muted: string[]): boolean {
     return Boolean(tok) && (email === tok || low.includes(tok));
   });
 }
+
+export interface SnoozeOption {
+  id: "today_evening" | "tomorrow" | "next_monday";
+  label: string;
+  iso: string;
+  time: string;
+  ts: number;
+}
+
+/** Варианты быстрого откладывания для меню «Отложить ▾» (TASK-126). */
+export function computeSnoozeOptions(now: Date = new Date()): SnoozeOption[] {
+  const out: SnoozeOption[] = [];
+  if (now.getHours() < 17 || (now.getHours() === 17 && now.getMinutes() < 30)) {
+    const eve = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 18, 0, 0, 0);
+    out.push({
+      id: "today_evening",
+      label: "Сегодня в 18:00",
+      iso: toLocalIsoDate(eve),
+      time: "18:00",
+      ts: eve.getTime(),
+    });
+  }
+  const tom = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0, 0);
+  out.push({
+    id: "tomorrow",
+    label: "Завтра в 09:00",
+    iso: toLocalIsoDate(tom),
+    time: "09:00",
+    ts: tom.getTime(),
+  });
+  const wd = now.getDay(); // 0=Вс, 1=Пн
+  const daysToMon = wd === 0 ? 1 : 8 - wd;
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToMon, 9, 0, 0, 0);
+  out.push({
+    id: "next_monday",
+    label: "В понедельник в 09:00",
+    iso: toLocalIsoDate(mon),
+    time: "09:00",
+    ts: mon.getTime(),
+  });
+  return out;
+}
+
+const OBVIOUS_SPAM_RE =
+  /(кредит\s+без|займ\s+за|одобрен[оа]?\s+\d|выигр|лотере|казино|быстрый\s+заработ|ликвидаци[яи]\s+склада|только\s+сегодня\s+скидк|успей\s+забрать|распродаж[аи]\s+до|интим|крипто\s*бонус|без\s+залога|без\s+проверок)/i;
+const PROTECTED_SPAM_RE =
+  /(выписк|чек|квитанц|код\s+подтвержден|одноразов|безопасност|авторизац|счёт\s*№|счет\s*№|акт\s+сверки|такском|офд|налогов|фнс|банк)/i;
+
+/** Помечает очевидный спам/агрессивную рекламу, не трогая банки, чеки и безопасность. */
+export function isObviousSpam(params: {
+  from: string;
+  subject: string;
+  summary?: string;
+  category?: string;
+}): boolean {
+  const hay = `${params.from} ${params.subject} ${params.summary ?? ""}`.toLowerCase();
+  if (PROTECTED_SPAM_RE.test(hay)) return false;
+  if ((params.category ?? "").toLowerCase() === "спам") return true;
+  return OBVIOUS_SPAM_RE.test(hay);
+}
+
+/** Компактный размер вложения для строки файлов в предпросмотре. */
+export function formatBytesShort(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 Б";
+  if (bytes < 1024) return `${Math.round(bytes)} Б`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} КБ`;
+  return `${(kb / 1024).toFixed(1).replace(".", ",")} МБ`;
+}

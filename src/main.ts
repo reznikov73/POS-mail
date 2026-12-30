@@ -10222,6 +10222,13 @@ function initSmartFeed(): void {
       badge.classList.toggle("hidden", replyCount <= 0);
       badge.textContent = replyCount > 99 ? "99+" : String(replyCount);
     },
+    onMessagesMutated: () => {
+      void refreshUnread();
+    },
+    onWrapHtml: (html: string) => {
+      const isDark = document.documentElement.dataset.theme !== "light";
+      return wrapHtml(html, false, shouldUseDarkPaper(html, isDark));
+    },
     shortTime: (raw: string) => shortTime(raw),
     accountLabel: (folderKey: string) => accountLabelForFolder(folderKey),
   });
@@ -10246,6 +10253,7 @@ async function openSmartFeed(): Promise<void> {
 }
 
 function closeSmartFeed(): void {
+  smartFeed?.flushPending();
   document.getElementById("smart-feed-view")?.classList.add("hidden");
   const calOpen = Boolean(calendarView && !calendarView.classList.contains("hidden"));
   if (!calOpen) document.getElementById("app")?.classList.remove("hidden");

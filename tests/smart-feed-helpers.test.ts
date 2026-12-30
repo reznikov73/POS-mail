@@ -7,7 +7,10 @@ import {
   computeWaitingItems,
   extractAmount,
   formatWaitAge,
+  computeSnoozeOptions,
+  formatBytesShort,
   isMutedSender,
+  isObviousSpam,
   parseAnyDueIso,
 } from "../src/smart-feed-helpers.ts";
 
@@ -70,5 +73,43 @@ describe("smart-feed-helpers", () => {
   it("checks muted senders list", () => {
     assert.equal(isMutedSender("Spammer <ads@promo.ru>", ["ads@promo.ru"]), true);
     assert.equal(isMutedSender("Client <ceo@client.ru>", ["ads@promo.ru"]), false);
+  });
+});
+
+describe("smart-feed v3 helpers", () => {
+  it("computes snooze options skipping today evening after 17:30", () => {
+    const morning = computeSnoozeOptions(new Date(2026, 11, 30, 10, 0, 0));
+    assert.equal(morning.map((o) => o.id).join(","), "today_evening,tomorrow,next_monday");
+    assert.equal(morning[0].iso, "2026-12-30");
+    assert.equal(morning[1].iso, "2026-12-31");
+    assert.equal(morning[2].iso, "2027-01-04");
+
+    const evening = computeSnoozeOptions(new Date(2026, 11, 30, 19, 0, 0));
+    assert.equal(evening.map((o) => o.id).join(","), "tomorrow,next_monday");
+  });
+
+  it("flags obvious spam without touching banks, receipts, or security alerts", () => {
+    assert.equal(
+      isObviousSpam({ from: "promo@loan.ru", subject: "Одобрено 5 млн без залога!" }),
+      true,
+    );
+    assert.equal(
+      isObviousSpam({ from: "x@y.ru", subject: "Спецпредложение", category: "спам" }),
+      true,
+    );
+    assert.equal(
+      isObviousSpam({ from: "bank@tbank.ru", subject: "Выписка по счёту № 12" }),
+      false,
+    );
+    assert.equal(
+      isObviousSpam({ from: "noreply@taxcom.ru", subject: "Одобрено 5 млн — проверка кода безопасности" }),
+      false,
+    );
+  });
+
+  it("formats attachment sizes concisely", () => {
+    assert.equal(formatBytesShort(512), "512 Б");
+    assert.equal(formatBytesShort(312 * 1024), "312 КБ");
+    assert.equal(formatBytesShort(1.5 * 1024 * 1024), "1,5 МБ");
   });
 });
