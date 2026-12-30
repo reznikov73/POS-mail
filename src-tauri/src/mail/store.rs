@@ -1834,6 +1834,104 @@ impl Store {
         Ok(out)
     }
 
+    /// Недавние отправленные письма по всем ящикам для вкладки «Жду ответа» (TASK-125).
+    pub fn load_smart_feed_sent_rows(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<(String, u32, String, String, String, String)>, MailError> {
+        let lim = limit.clamp(1, 300) as i64;
+        let sql = r#"SELECT m.folder, m.uid, m.to_addrs, m.subject, m.date, m.thread_key
+                     FROM messages m
+                     WHERE LOWER(m.folder) LIKE '%sent%'
+                        OR LOWER(m.folder) LIKE '%отправлен%'
+                     ORDER BY m.rowid DESC
+                     LIMIT ?1"#;
+        let mut stmt = self
+            .conn
+            .prepare(sql)
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![lim], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, u32>(1)?,
+                    r.get::<_, String>(2).unwrap_or_default(),
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5).unwrap_or_default(),
+                ))
+            })
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| MailError::Store(e.to_string()))?);
+        }
+        Ok(out)
+    }
+
+    /// История писем по адресу отправителя/собеседника во всех ящиках («Клиентский радар», TASK-125).
+    pub fn load_sender_history(
+        &self,
+        email: &str,
+        exclude_folder: &str,
+        exclude_uid: u32,
+        limit: usize,
+    ) -> Result<(u32, Vec<(String, u32, String, String, String)>), MailError> {
+        let clean = extract_email(email);
+        if clean.is_empty() {
+            return Ok((0, Vec::new()));
+        }
+        let like = format!("%{clean}%");
+        let lim = limit.clamp(1, 20) as i64;
+        let count_sql = r#"SELECT COUNT(*) FROM messages m
+                           WHERE (LOWER(m.from_addr) LIKE ?1 OR LOWER(m.to_addrs) LIKE ?1)
+                             AND LOWER(m.folder) NOT LIKE '%spam%'
+                             AND LOWER(m.folder) NOT LIKE '%junk%'
+                             AND LOWER(m.folder) NOT LIKE '%trash%'
+                             AND LOWER(m.folder) NOT LIKE '%спам%'
+                             AND LOWER(m.folder) NOT LIKE '%корзин%'
+                             AND LOWER(m.folder) NOT LIKE '%удалён%'
+                             AND LOWER(m.folder) NOT LIKE '%удален%'"#;
+        let total: u32 = self
+            .conn
+            .query_row(count_sql, params![like], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+            .max(0) as u32;
+        let sql = r#"SELECT m.folder, m.uid, m.from_addr, m.subject, m.date
+                     FROM messages m
+                     WHERE (LOWER(m.from_addr) LIKE ?1 OR LOWER(m.to_addrs) LIKE ?1)
+                       AND NOT (m.folder = ?2 AND m.uid = ?3)
+                       AND LOWER(m.folder) NOT LIKE '%spam%'
+                       AND LOWER(m.folder) NOT LIKE '%junk%'
+                       AND LOWER(m.folder) NOT LIKE '%trash%'
+                       AND LOWER(m.folder) NOT LIKE '%спам%'
+                       AND LOWER(m.folder) NOT LIKE '%корзин%'
+                       AND LOWER(m.folder) NOT LIKE '%удалён%'
+                       AND LOWER(m.folder) NOT LIKE '%удален%'
+                     ORDER BY m.rowid DESC
+                     LIMIT ?4"#;
+        let mut stmt = self
+            .conn
+            .prepare(sql)
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![like, exclude_folder, exclude_uid, lim], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, u32>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            })
+            .map_err(|e| MailError::Store(e.to_string()))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| MailError::Store(e.to_string()))?);
+        }
+        Ok((total, out))
+    }
+
     /// Сколько писем связано с адресом и дата последнего (TASK-028).
     pub fn mail_stats(&self, email: &str) -> Result<(u32, String), MailError> {
         let email = extract_email(email);

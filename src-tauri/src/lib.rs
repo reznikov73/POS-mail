@@ -351,6 +351,8 @@ pub fn run() {
             commands::analyze_message,
             commands::get_analyses,
             commands::get_smart_feed_items,
+            commands::get_smart_feed_sent,
+            commands::get_sender_history,
             commands::set_flagged,
             commands::move_to_spam,
             commands::export_event_ics,

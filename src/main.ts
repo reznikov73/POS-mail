@@ -956,6 +956,27 @@ function renderBody(res: BodyPayload): void {
     imagesBtn?.classList.toggle("hidden", !/<img[^>]*\ssrc=/i.test(res.html));
     return;
   }
+  if (
+    !res.html &&
+    res.text &&
+    bodyFrame &&
+    /<(div|p|br|table|span|html|body)\b[^>]*>/i.test(res.text)
+  ) {
+    if (bodyStatus) {
+      bodyStatus.textContent =
+        (res.truncated ? "Показана только часть письма (слишком большое). " : "") +
+        (res.from_cache ? "показано из кэша" : "");
+    }
+    const cq = collapseQuotedHtml(res.text);
+    const html = cq ? cq.html : res.text;
+    const isDark = document.documentElement.dataset.theme !== "light";
+    bodyFrame.srcdoc = wrapHtml(html, false, shouldUseDarkPaper(html, isDark));
+    bodyFrame.classList.remove("hidden");
+    if (bodyText) bodyText.classList.add("hidden");
+    imagesBtn?.classList.toggle("hidden", !/<img[^>]*\ssrc=/i.test(res.text));
+    document.getElementById("quote-wrap")?.classList.add("hidden");
+    return;
+  }
   if (res.text && bodyText) {
     if (bodyStatus) {
       bodyStatus.textContent =
@@ -10173,12 +10194,13 @@ function initSmartFeed(): void {
         else showToast("Письмо не в кэше этой папки — обновите папку");
       })();
     },
-    onReply: (item: SmartFeedItem) => {
+    onReply: (item: SmartFeedItem, draft?: string) => {
       const subj = /^re:/i.test(item.subject) ? item.subject : `Re: ${item.subject}`;
       openCompose({
         title: subj,
         to: item.from,
         subject: subj,
+        ...(draft ? { body: draft } : {}),
         reply: { folder: item.folder, uid: item.uid, subject: item.subject, from: item.from },
       });
     },
