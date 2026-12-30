@@ -10,6 +10,7 @@ import {
   COMPOSE_GEOM_STORAGE_KEY,
   physicalToLogicalGeom,
   sanitizeReaderGeom,
+  shouldRenderTextAsHtml,
   shouldUseDarkPaper,
   type ReaderActionPayload,
 } from "./reader-state.ts";
@@ -938,17 +939,12 @@ function collapseQuotedHtml(html: string): { html: string; lines: number } | nul
   return { html: doc.body.innerHTML, lines };
 }
 
-const HTML_TAG_RE = /<(div|p|br|table|span|html|body)\b[^>]*>/i;
-
 function renderBody(res: BodyPayload): void {
   renderAttachments(res);
-  // Черновик уходит на сервер как text/plain с HTML, и mail-parser при чтении
-  // генерирует из него экранированный «html» (&lt;div&gt;…) без реальных тегов.
-  // Если в html нет настоящих тегов, а в text они есть — рендерим text как HTML.
-  const textHasHtml = !!res.text && HTML_TAG_RE.test(res.text);
-  const htmlHasTags = !!res.html && /<[a-z!][^>]*>/i.test(res.html);
-  const useHtml = !!res.html && (htmlHasTags || !textHasHtml);
-  if (res.html && useHtml && bodyFrame) {
+  // Старые черновики могли сохраниться на IMAP как text/plain с HTML-тегами,
+  // и mail-parser оборачивает их в <html><body>&lt;div&gt;…</body></html>.
+  const useTextAsHtml = shouldRenderTextAsHtml(res.html, res.text);
+  if (res.html && !useTextAsHtml && bodyFrame) {
     if (bodyStatus) {
       bodyStatus.textContent = res.from_cache ? "показано из кэша" : "";
       bodyStatus.title = res.from_cache
@@ -964,7 +960,7 @@ function renderBody(res: BodyPayload): void {
     imagesBtn?.classList.toggle("hidden", !/<img[^>]*\ssrc=/i.test(res.html));
     return;
   }
-  if (res.text && textHasHtml && bodyFrame) {
+  if (res.text && useTextAsHtml && bodyFrame) {
     if (bodyStatus) {
       bodyStatus.textContent =
         (res.truncated ? "Показана только часть письма (слишком большое). " : "") +

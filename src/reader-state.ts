@@ -245,3 +245,23 @@ export function buildReaderActionPayload(params: {
     ...(params.aiDraft ? { aiDraft: true } : {}),
   };
 }
+
+const TEXT_HTML_TAG_RE = /<(div|p|br|table|span|html|body)\b[^>]*>/i;
+const RICH_HTML_TAG_RE =
+  /<(div|table|span|a|img|h[1-6]|ul|ol|li|code|strong|em|blockquote)\b[^>]*>/i;
+const ESCAPED_HTML_TAG_RE = /&lt;\/?(div|p|br|table|span|html|body)\b/i;
+
+/**
+ * Решает, нужно ли рендерить text-часть письма как HTML.
+ * Нужен для старых черновиков, ушедших на IMAP как text/plain с сырыми тегами:
+ * mail-parser оборачивает их в синтетический <html><body>&lt;div&gt;…</body></html>.
+ */
+export function shouldRenderTextAsHtml(
+  html?: string | null,
+  text?: string | null,
+): boolean {
+  if (!text || !TEXT_HTML_TAG_RE.test(text)) return false;
+  if (!html) return true;
+  if (RICH_HTML_TAG_RE.test(html)) return false;
+  return ESCAPED_HTML_TAG_RE.test(html) || !/<[a-z!][^>]*>/i.test(html);
+}

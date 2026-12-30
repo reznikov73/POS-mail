@@ -15,6 +15,7 @@ import {
   physicalToLogicalGeom,
   removeMessageAndPickNext,
   sanitizeReaderGeom,
+  shouldRenderTextAsHtml,
   shouldUseDarkPaper,
 } from "../src/reader-state.ts";
 
@@ -180,5 +181,45 @@ describe("TASK-112 helpers", () => {
   it("keeps compose geometry defaults valid against min size", () => {
     assert.equal(COMPOSE_GEOM_DEFAULTS.w >= COMPOSE_GEOM_MIN.w, true);
     assert.equal(COMPOSE_GEOM_DEFAULTS.h >= COMPOSE_GEOM_MIN.h, true);
+  });
+});
+
+describe("shouldRenderTextAsHtml", () => {
+  it("falls back to text when html is missing or escaped by mail-parser", () => {
+    assert.equal(shouldRenderTextAsHtml(null, "<div>Привет</div>"), true);
+    assert.equal(
+      shouldRenderTextAsHtml("&lt;div&gt;Привет&lt;/div&gt;", "<div>Привет</div>"),
+      true,
+    );
+    assert.equal(
+      shouldRenderTextAsHtml(
+        "<html><body>&lt;div&gt;Привет&lt;/div&gt;<br/>&lt;div&gt;Пока&lt;/div&gt;</body></html>",
+        "<div>Привет</div><div>Пока</div>",
+      ),
+      true,
+    );
+    assert.equal(
+      shouldRenderTextAsHtml(
+        "<html><body><p>&lt;div&gt;Тест&lt;/div&gt;</p></body></html>",
+        "<div>Тест</div>",
+      ),
+      true,
+    );
+  });
+
+  it("keeps real html emails and plain text emails on their normal paths", () => {
+    assert.equal(
+      shouldRenderTextAsHtml("<div>Привет</div><div>Пока</div>", "Привет\nПока"),
+      false,
+    );
+    assert.equal(
+      shouldRenderTextAsHtml("<p>Пример: <code>&lt;div&gt;</code></p>", "Пример: <div>"),
+      false,
+    );
+    assert.equal(
+      shouldRenderTextAsHtml("<div>Смотрите &lt;div&gt; ниже</div>", "Смотрите <div> ниже"),
+      false,
+    );
+    assert.equal(shouldRenderTextAsHtml(null, "Обычное письмо"), false);
   });
 });

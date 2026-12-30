@@ -281,17 +281,134 @@ pub(crate) fn unique_path(dir: &std::path::Path, name: &str) -> std::path::PathB
     path
 }
 
-/// Грубое извлечение текста из HTML (фолбэк для резюме) — TASK-009.
-pub fn html_to_text(html: &str) -> String {
-    let mut out = String::with_capacity(html.len());
-    let mut in_tag = false;
-    for ch in html.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
+fn decode_html_entities(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.char_indices().peekable();
+    while let Some((i, ch)) = chars.next() {
+        if ch == '&'
+            && let Some(rel_end) = s[i + 1..].find(';')
+            && rel_end <= 12
+        {
+            let entity = &s[i + 1..i + 1 + rel_end];
+            let decoded: Option<char> = match entity {
+                "nbsp" => Some(' '),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "amp" => Some('&'),
+                _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                    u32::from_str_radix(&entity[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                }
+                _ if entity.starts_with('#') => {
+                    entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                }
+                _ => None,
+            };
+            if let Some(dc) = decoded {
+                out.push(dc);
+                let target = i + 1 + rel_end;
+                while let Some(&(next_i, _)) = chars.peek() {
+                    chars.next();
+                    if next_i == target {
+                        break;
+                    }
+                }
+                continue;
+            }
         }
+        out.push(ch);
+    }
+    out
+}
+
+/// Извлечение читаемого текста из HTML с сохранением переносов строк и сущностей.
+pub fn html_to_text(html: &str) -> String {
+    let mut raw = String::with_capacity(html.len());
+    let mut chars = html.char_indices().peekable();
+    let mut skip_until_end_tag: Option<&'static str> = None;
+
+    while let Some((i, ch)) = chars.next() {
+        if ch == '<'
+            && let Some(rel_end) = html[i + 1..].find('>')
+        {
+            let tag_body = html[i + 1..i + 1 + rel_end].trim();
+            let lower = tag_body.to_ascii_lowercase();
+            let is_close = lower.starts_with('/');
+            let name = lower
+                .trim_start_matches('/')
+                .split(|c: char| c.is_ascii_whitespace() || c == '/')
+                .next()
+                .unwrap_or("");
+
+            if let Some(skip) = skip_until_end_tag {
+                if is_close && name == skip {
+                    skip_until_end_tag = None;
+                }
+            } else if !is_close && matches!(name, "script" | "style") {
+                if !lower.ends_with('/') {
+                    skip_until_end_tag = Some(if name == "script" { "script" } else { "style" });
+                }
+            } else if name == "br"
+                || matches!(
+                    name,
+                    "div"
+                        | "p"
+                        | "tr"
+                        | "li"
+                        | "h1"
+                        | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                        | "blockquote"
+                )
+            {
+                if name == "br" || (!raw.is_empty() && !raw.ends_with('\n')) {
+                    raw.push('\n');
+                }
+            }
+
+            let target = i + 1 + rel_end;
+            while let Some(&(next_i, _)) = chars.peek() {
+                chars.next();
+                if next_i == target {
+                    break;
+                }
+            }
+            continue;
+        }
+        if skip_until_end_tag.is_none() {
+            raw.push(ch);
+        }
+    }
+
+    let decoded = decode_html_entities(&raw);
+    let mut lines: Vec<&str> = decoded.lines().map(|l| l.trim_end()).collect();
+    while lines.first().is_some_and(|l| l.is_empty()) {
+        lines.remove(0);
+    }
+    while lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    let mut out = String::with_capacity(decoded.len());
+    let mut empty_run = 0usize;
+    for line in lines {
+        if line.is_empty() {
+            empty_run += 1;
+            if empty_run > 1 {
+                continue;
+            }
+        } else {
+            empty_run = 0;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(line);
     }
     out
 }
@@ -413,6 +530,30 @@ mod tests {
         assert_eq!(
             super::html_to_text("<p>Привет <b>мир</b></p>"),
             "Привет мир"
+        );
+    }
+
+    #[test]
+    fn html_to_text_preserves_line_breaks_and_entities() {
+        assert_eq!(
+            super::html_to_text("<div>Здравствуйте!</div><div>С уважением.</div>"),
+            "Здравствуйте!\nС уважением."
+        );
+        assert_eq!(
+            super::html_to_text("<div>Привет</div><div><br></div><div><br/></div><div>Пока</div>"),
+            "Привет\n\nПока"
+        );
+        assert_eq!(
+            super::html_to_text("<div>a &amp; b&nbsp;&lt;c&gt;&amp;lt;&#33;</div>"),
+            "a & b <c>&lt;!"
+        );
+    }
+
+    #[test]
+    fn html_to_text_skips_script_and_style() {
+        assert_eq!(
+            super::html_to_text("<style>.a{color:red}</style><div>Текст</div><script>alert(1)</script>"),
+            "Текст"
         );
     }
 }

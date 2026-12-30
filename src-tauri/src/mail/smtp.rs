@@ -348,6 +348,10 @@ mod tests {
             !parsed_text.contains("<div>"),
             "text не должен содержать тегов: {parsed_text}"
         );
+        assert!(
+            parsed_text.contains("Здравствуйте!\nС уважением."),
+            "строки в text-части не должны склеиваться: {parsed_text:?}"
+        );
     }
 
     /// Живой тест: реально отправляет письмо через SMTP (только вручную).
