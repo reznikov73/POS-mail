@@ -938,9 +938,17 @@ function collapseQuotedHtml(html: string): { html: string; lines: number } | nul
   return { html: doc.body.innerHTML, lines };
 }
 
+const HTML_TAG_RE = /<(div|p|br|table|span|html|body)\b[^>]*>/i;
+
 function renderBody(res: BodyPayload): void {
   renderAttachments(res);
-  if (res.html && bodyFrame) {
+  // Черновик уходит на сервер как text/plain с HTML, и mail-parser при чтении
+  // генерирует из него экранированный «html» (&lt;div&gt;…) без реальных тегов.
+  // Если в html нет настоящих тегов, а в text они есть — рендерим text как HTML.
+  const textHasHtml = !!res.text && HTML_TAG_RE.test(res.text);
+  const htmlHasTags = !!res.html && /<[a-z!][^>]*>/i.test(res.html);
+  const useHtml = !!res.html && (htmlHasTags || !textHasHtml);
+  if (res.html && useHtml && bodyFrame) {
     if (bodyStatus) {
       bodyStatus.textContent = res.from_cache ? "показано из кэша" : "";
       bodyStatus.title = res.from_cache
@@ -956,12 +964,7 @@ function renderBody(res: BodyPayload): void {
     imagesBtn?.classList.toggle("hidden", !/<img[^>]*\ssrc=/i.test(res.html));
     return;
   }
-  if (
-    !res.html &&
-    res.text &&
-    bodyFrame &&
-    /<(div|p|br|table|span|html|body)\b[^>]*>/i.test(res.text)
-  ) {
+  if (res.text && textHasHtml && bodyFrame) {
     if (bodyStatus) {
       bodyStatus.textContent =
         (res.truncated ? "Показана только часть письма (слишком большое). " : "") +

@@ -1690,14 +1690,18 @@ pub async fn save_draft(
         };
         let cc = draft.cc.unwrap_or_default();
         let bcc = draft.bcc.unwrap_or_default();
+        // Тело черновика из редактора — HTML. Кладём его в text/html-часть, а в
+        // text/plain — текстовую версию: иначе черновик уходит как text/plain с
+        // сырыми тегами, и mail-parser при чтении генерирует экранированный HTML.
+        let plain = body::html_to_text(&draft.body);
         let msg = smtp::build_message_full(
             &cfg,
             &to_for_build,
             &cc,
             &bcc,
             &draft.subject,
-            &draft.body,
-            None,
+            &plain,
+            Some(&draft.body),
             &atts,
         )
         .map_err(|e| e.to_string())?;

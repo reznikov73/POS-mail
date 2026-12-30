@@ -315,6 +315,41 @@ mod tests {
         assert!(super::parse_recipients("не-адрес").is_err());
     }
 
+    #[test]
+    fn draft_html_roundtrip_keeps_real_tags() {
+        // Черновик из редактора — HTML. save_draft кладёт его в text/html-часть
+        // (а в text/plain — текстовую версию). Проверяем, что mail-parser возвращает
+        // настоящий HTML, а не экранированный: иначе в панели чтения видны сырые теги.
+        let html = "<div>Здравствуйте!</div><div>С уважением.</div>";
+        let plain = crate::mail::body::html_to_text(html);
+        let m = super::build_message_full(
+            &cfg(),
+            "a@b.ru",
+            "",
+            "",
+            "Тема",
+            &plain,
+            Some(html),
+            &[],
+        )
+        .expect("письмо должно собраться");
+        let parsed = crate::mail::body::parse_body(&m.formatted());
+        let parsed_html = parsed.html.expect("должна быть html-часть");
+        assert!(
+            parsed_html.contains("<div>"),
+            "html должен содержать настоящие теги: {parsed_html}"
+        );
+        assert!(
+            !parsed_html.contains("&lt;div&gt;"),
+            "html не должен быть экранирован: {parsed_html}"
+        );
+        let parsed_text = parsed.text.expect("должна быть text-часть");
+        assert!(
+            !parsed_text.contains("<div>"),
+            "text не должен содержать тегов: {parsed_text}"
+        );
+    }
+
     /// Живой тест: реально отправляет письмо через SMTP (только вручную).
     /// Запуск: cargo test --lib -- --ignored
     #[test]
