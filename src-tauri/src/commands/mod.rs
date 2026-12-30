@@ -399,6 +399,75 @@ pub fn get_smart_feed_items() -> Result<Vec<SmartFeedItemDto>, String> {
         .collect())
 }
 
+/// Отправленное письмо для расчёта вкладки «Жду ответа» (TASK-125).
+#[derive(Debug, Clone, Serialize)]
+pub struct SmartFeedSentDto {
+    pub folder: String,
+    pub uid: u32,
+    pub to: String,
+    pub subject: String,
+    pub date: String,
+    pub thread_key: String,
+}
+
+#[tauri::command]
+pub fn get_smart_feed_sent() -> Result<Vec<SmartFeedSentDto>, String> {
+    let store = Store::open_default().map_err(|e| e.to_string())?;
+    let rows = store.load_smart_feed_sent_rows(180).map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|(folder, uid, to, subject, date, thread_key)| SmartFeedSentDto {
+            folder,
+            uid,
+            to,
+            subject,
+            date,
+            thread_key,
+        })
+        .collect())
+}
+
+/// Строка истории переписки с отправителем («Клиентский радар», TASK-125).
+#[derive(Debug, Clone, Serialize)]
+pub struct SenderHistoryItemDto {
+    pub folder: String,
+    pub uid: u32,
+    pub from: String,
+    pub subject: String,
+    pub date: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SenderHistoryDto {
+    pub total: u32,
+    pub items: Vec<SenderHistoryItemDto>,
+}
+
+#[tauri::command]
+pub fn get_sender_history(
+    email: String,
+    exclude_folder: String,
+    exclude_uid: u32,
+) -> Result<SenderHistoryDto, String> {
+    let store = Store::open_default().map_err(|e| e.to_string())?;
+    let (total, rows) = store
+        .load_sender_history(&email, &exclude_folder, exclude_uid, 5)
+        .map_err(|e| e.to_string())?;
+    Ok(SenderHistoryDto {
+        total,
+        items: rows
+            .into_iter()
+            .map(|(folder, uid, from, subject, date)| SenderHistoryItemDto {
+                folder,
+                uid,
+                from,
+                subject,
+                date,
+            })
+            .collect(),
+    })
+}
+
 /// Все ИИ-разборы папки (для списка) — TASK-010.
 #[tauri::command]
 pub fn get_analyses(folder: String) -> Result<Vec<AnalysisEntry>, String> {

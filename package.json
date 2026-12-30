@@ -1,12 +1,12 @@
 {
     "name": "soroka",
     "private": true,
-    "version": "0.47.1",
+    "version": "0.48.0",
     "type": "module",
     "scripts": {
         "dev": "vite",
         "build": "tsc && vite build",
-        "test": "node --import tsx --test tests/layout-math.test.ts tests/reader-state.test.ts tests/search-helpers.test.ts",
+        "test": "node --import tsx --test tests/layout-math.test.ts tests/reader-state.test.ts tests/search-helpers.test.ts tests/smart-feed-helpers.test.ts",
         "preview": "vite preview",
         "tauri": "tauri"
     },
