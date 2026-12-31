@@ -2,7 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildDeadlineDays,
+  classifyFeedItem,
   classifyFinanceOrRisk,
+  compareAllMailNewestFirst,
+  formatDayGroupLabel,
   clusterNoiseStacks,
   computeWaitingItems,
   extractAmount,
@@ -111,5 +114,99 @@ describe("smart-feed v3 helpers", () => {
     assert.equal(formatBytesShort(512), "512 Б");
     assert.equal(formatBytesShort(312 * 1024), "312 КБ");
     assert.equal(formatBytesShort(1.5 * 1024 * 1024), "1,5 МБ");
+  });
+});
+
+
+describe("all-mail helpers", () => {
+  it("classifies unparsed items with neutral unparsed badge while keeping noise flag", () => {
+    const regular = classifyFeedItem({
+      from: "Client <ivan@partner.ru>",
+      subject: "Вопрос по поставке",
+      seen: false,
+      hasDue: false,
+      analysis: null,
+    });
+    assert.deepEqual(regular.categories, ["unparsed"]);
+    assert.equal(regular.primary, "unparsed");
+    assert.equal(regular.isNoisy, false);
+    assert.equal(regular.wantsReply, true);
+
+    const promo = classifyFeedItem({
+      from: "promo@shop.ru",
+      subject: "Скидка 50% — рассылка недели. Отписаться",
+      seen: false,
+      hasDue: false,
+      analysis: null,
+    });
+    assert.deepEqual(promo.categories, ["unparsed"]);
+    assert.equal(promo.isNoisy, true);
+  });
+
+  it("classifies multi-category analyzed items and calm notifications", () => {
+    const multi = classifyFeedItem({
+      from: "Anna <a@vendor.ru>",
+      subject: "Счёт №12 на оплату",
+      seen: false,
+      hasDue: true,
+      analysis: {
+        summary: "Просит подтвердить оплату до 3 января",
+        category: "работа",
+        importance: "high",
+        tasks: ["Оплатить счёт"],
+        actions: ["Ответить"],
+      },
+    });
+    assert.deepEqual(multi.categories, ["reply", "finance", "task"]);
+    assert.equal(multi.primary, "reply");
+
+    const noise = classifyFeedItem({
+      from: "digest@news.ru",
+      subject: "Дайджест",
+      seen: true,
+      hasDue: false,
+      analysis: {
+        summary: "Новости сервиса",
+        category: "рассылка",
+        importance: "low",
+        tasks: [],
+        actions: [],
+      },
+    });
+    assert.deepEqual(noise.categories, ["noise"]);
+    assert.equal(noise.primary, "noise");
+
+    const calm = classifyFeedItem({
+      from: "info@company.ru",
+      subject: "Вход в кабинет",
+      seen: true,
+      hasDue: false,
+      analysis: {
+        summary: "Уведомление о входе",
+        category: "уведомление",
+        importance: "low",
+        tasks: [],
+        actions: [],
+      },
+    });
+    assert.deepEqual(calm.categories, []);
+    assert.equal(calm.primary, "other");
+  });
+
+  it("formats Russian day group labels and sorts newest first", () => {
+    const now = new Date(2026, 11, 31, 14, 0, 0);
+    assert.equal(formatDayGroupLabel("2026-12-31T08:00:00", now), "Сегодня");
+    assert.equal(formatDayGroupLabel("2026-12-30T21:00:00", now), "Вчера");
+    assert.equal(formatDayGroupLabel("2026-12-25T10:00:00", now), "25 декабря");
+    assert.equal(formatDayGroupLabel("2025-11-03T10:00:00", now), "3 ноября 2025");
+    assert.equal(formatDayGroupLabel("not-a-date", now), "Без даты");
+
+    const sorted = [
+      { date: "2026-12-29T10:00:00Z", uid: 1 },
+      { date: "bad", uid: 99 },
+      { date: "2026-12-31T10:00:00Z", uid: 2 },
+      { date: "2026-12-31T10:00:00Z", uid: 5 },
+    ].sort(compareAllMailNewestFirst);
+    assert.deepEqual(sorted.map((x) => x.uid), [5, 2, 1, 99]);
   });
 });

@@ -1,6 +1,47 @@
 /** Pure helpers for Smart Feed v2 (TASK-125): finance/risk, wait-age, stacks, waiting replies, 14-day strip, quick replies. */
 
+import { isAutomatedSender, isMarketingNoise } from "./search-helpers.ts";
+
 export type UrgencyGroup = "hot" | "finance" | "waiting_long" | "today" | "other";
+
+export type FeedCategory = "reply" | "waiting" | "finance" | "task" | "noise" | "unparsed";
+export type FeedPrimaryCategory = FeedCategory | "other";
+
+export const FEED_CATEGORY_ORDER: FeedCategory[] = [
+  "reply",
+  "waiting",
+  "finance",
+  "task",
+  "noise",
+  "unparsed",
+];
+
+export const FEED_CATEGORY_META: Record<FeedCategory, { label: string; chipLabel: string }> = {
+  reply: { label: "Ответ", chipLabel: "Ответ" },
+  waiting: { label: "Ожидание", chipLabel: "Ожидание" },
+  finance: { label: "Деньги", chipLabel: "Деньги" },
+  task: { label: "Задача", chipLabel: "Задачи" },
+  noise: { label: "Рассылка", chipLabel: "Рассылки" },
+  unparsed: { label: "Без разбора", chipLabel: "Без разбора" },
+};
+
+export interface FeedAnalysisLike {
+  summary: string;
+  category: string;
+  importance: string;
+  tasks: string[];
+  actions: string[];
+}
+
+export interface FeedClassification {
+  isNoisy: boolean;
+  wantsReply: boolean;
+  inFinance: boolean;
+  hasTasks: boolean;
+  fin: { match: boolean; tag: string };
+  categories: FeedCategory[];
+  primary: FeedPrimaryCategory;
+}
 
 export interface WaitAge {
   label: string;
@@ -398,4 +439,96 @@ export function formatBytesShort(bytes: number): string {
   const kb = bytes / 1024;
   if (kb < 1024) return `${Math.round(kb)} КБ`;
   return `${(kb / 1024).toFixed(1).replace(".", ",")} МБ`;
+}
+
+
+/** Единая классификация письма для пяти вкладок и общей ленты «Вся почта». */
+export function classifyFeedItem(params: {
+  from: string;
+  subject: string;
+  seen: boolean;
+  hasDue: boolean;
+  analysis: FeedAnalysisLike | null;
+}): FeedClassification {
+  const { from, subject, seen, hasDue, analysis } = params;
+  if (!analysis) {
+    const isNoisy = isMarketingNoise(from, "", "", subject);
+    return {
+      isNoisy,
+      wantsReply: !isNoisy,
+      inFinance: false,
+      hasTasks: false,
+      fin: { match: false, tag: "" },
+      categories: ["unparsed"],
+      primary: "unparsed",
+    };
+  }
+
+  const fin = classifyFinanceOrRisk(subject, analysis.summary, analysis.category);
+  const isNoisy =
+    !fin.match &&
+    (analysis.category === "рассылка" ||
+      analysis.category === "спам" ||
+      isMarketingNoise(from, analysis.category, analysis.importance, subject) ||
+      (isAutomatedSender(from) && analysis.importance !== "high"));
+
+  const wantsReply =
+    !isNoisy &&
+    (analysis.actions.some((x) => /ответ|reply/i.test(x)) ||
+      analysis.importance === "high" ||
+      (!seen && !isAutomatedSender(from) && analysis.category !== "уведомление"));
+
+  const inFinance = !isNoisy && (fin.match || hasDue);
+  const hasTasks = analysis.tasks.some((t) => Boolean(t && t.trim()));
+
+  const categories: FeedCategory[] = [];
+  if (wantsReply) categories.push("reply");
+  if (inFinance) categories.push("finance");
+  if (hasTasks) categories.push("task");
+  if (isNoisy && categories.length === 0) categories.push("noise");
+
+  const primary: FeedPrimaryCategory = categories[0] ?? "other";
+  return { isNoisy, wantsReply, inFinance, hasTasks, fin, categories, primary };
+}
+
+const RU_MONTHS_GEN = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
+];
+
+/** Заголовок группы дней для ленты «Вся почта»: Сегодня / Вчера / «29 декабря». */
+export function formatDayGroupLabel(dateStr: string, now: Date = new Date()): string {
+  const ts = Date.parse(dateStr || "");
+  if (Number.isNaN(ts)) return "Без даты";
+  const d = new Date(ts);
+  const todayIso = toLocalIsoDate(now);
+  const itemIso = toLocalIsoDate(d);
+  if (itemIso === todayIso) return "Сегодня";
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (itemIso === toLocalIsoDate(yesterday)) return "Вчера";
+  const base = `${d.getDate()} ${RU_MONTHS_GEN[d.getMonth()]}`;
+  return d.getFullYear() === now.getFullYear() ? base : `${base} ${d.getFullYear()}`;
+}
+
+/** Компаратор «свежие сверху» с детерминированным разрешением равенства по uid. */
+export function compareAllMailNewestFirst(
+  a: { date: string; uid: number },
+  b: { date: string; uid: number },
+): number {
+  const ta = Date.parse(a.date || "");
+  const tb = Date.parse(b.date || "");
+  const na = Number.isNaN(ta) ? -Infinity : ta;
+  const nb = Number.isNaN(tb) ? -Infinity : tb;
+  if (na !== nb) return nb - na;
+  return b.uid - a.uid;
 }

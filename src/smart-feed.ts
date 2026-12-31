@@ -1,23 +1,29 @@
 /** Smart Feed v3 («Умная лента») — simplified 3-zone triage across mailboxes (TASK-126). */
 import { invoke } from "@tauri-apps/api/core";
 import { shouldRenderTextAsHtml } from "./reader-state.ts";
-import { isAutomatedSender, isMarketingNoise } from "./search-helpers.ts";
 import {
   buildDeadlineDays,
   buildQuickReplies,
+  classifyFeedItem,
   classifyFinanceOrRisk,
   clusterNoiseStacks,
+  compareAllMailNewestFirst,
   computeSnoozeOptions,
   computeWaitingItems,
   extractAmount,
   extractEmailAddress,
   extractSenderName,
+  FEED_CATEGORY_META,
+  FEED_CATEGORY_ORDER,
   formatBytesShort,
+  formatDayGroupLabel,
   formatWaitAge,
   isMutedSender,
   isObviousSpam,
   parseAnyDueIso,
   toLocalIsoDate,
+  type FeedCategory,
+  type FeedPrimaryCategory,
   type NoiseStack,
   type SentLike,
 } from "./smart-feed-helpers.ts";
@@ -82,9 +88,16 @@ export interface SmartFeedCallbacks {
   onWrapHtml?: (html: string) => string;
   shortTime: (raw: string) => string;
   accountLabel: (folderKey: string) => string;
+  allMailLabel?: string;
 }
 
-type FeedTab = "reply" | "waiting" | "finance" | "tasks" | "noise";
+type FeedTab = "reply" | "waiting" | "finance" | "tasks" | "noise" | "all";
+
+interface AllMailMeta {
+  categories: FeedCategory[];
+  primary: FeedPrimaryCategory;
+  isWaiting: boolean;
+}
 
 interface UndoEntry {
   text: string;
@@ -167,6 +180,9 @@ interface Buckets {
   finance: SmartFeedItem[];
   tasks: Array<{ item: SmartFeedItem; text: string; done: boolean; id: string }>;
   noise: SmartFeedItem[];
+  all: SmartFeedItem[];
+  allMeta: Map<string, AllMailMeta>;
+  allCounts: Record<FeedCategory, number>;
   unanalyzed: number;
 }
 
@@ -185,6 +201,7 @@ export class SmartFeedController {
   private sentItems: SentLike[] = [];
   private removedKeys = new Set<string>();
   private tab: FeedTab = "reply";
+  private allChipFilter: "all" | FeedCategory = "all";
   private accountFilter = "all";
   private selectedKey = "";
   private showDates = false;
@@ -266,6 +283,7 @@ export class SmartFeedController {
         </div>
       </div>
       <div id="sf-dates-bar" class="sf-dates-bar hidden"></div>
+      <div id="sf-all-chips" class="sf-all-chips hidden" role="group" aria-label="Фильтр по категориям"></div>
       <div class="sf-body">
         <div id="sf-list" class="sf-list"></div>
         <aside id="sf-preview" class="sf-preview"></aside>
@@ -319,10 +337,23 @@ export class SmartFeedController {
         if (next && next !== this.tab) {
           this.tab = next;
           this.selectedDayIso = "";
+          if (next !== "all") this.allChipFilter = "all";
           this.selectedKey = "";
           this.resetPreviewPanels();
           this.render();
+          this.ensurePreviewData();
         }
+        return;
+      }
+
+      const chipBtn = target.closest<HTMLButtonElement>("[data-sf-chip]");
+      if (chipBtn) {
+        const val = (chipBtn.dataset.sfChip || "all") as "all" | FeedCategory;
+        this.allChipFilter = val === "all" || this.allChipFilter === val ? "all" : val;
+        this.selectedKey = "";
+        this.resetPreviewPanels();
+        this.render();
+        this.ensurePreviewData();
         return;
       }
 
@@ -485,49 +516,61 @@ export class SmartFeedController {
     const finance: SmartFeedItem[] = [];
     const noise: SmartFeedItem[] = [];
     const tasks: Buckets["tasks"] = [];
+    const all: SmartFeedItem[] = [];
+    const allMeta = new Map<string, AllMailMeta>();
+    const allCounts: Record<FeedCategory, number> = {
+      reply: 0,
+      waiting: 0,
+      finance: 0,
+      task: 0,
+      noise: 0,
+      unparsed: 0,
+    };
     let unanalyzed = 0;
 
     for (const it of this.allItems) {
       if (!this.accountMatches(it.folder)) continue;
       if (this.isSuppressed(it)) continue;
       const a = it.analysis;
+      const due = a ? this.itemDueIso(it) : "";
+      const cls = classifyFeedItem({
+        from: it.from,
+        subject: it.subject,
+        seen: it.seen,
+        hasDue: Boolean(due),
+        analysis: a,
+      });
+
       if (!a) {
         unanalyzed += 1;
-        if (!isMarketingNoise(it.from, "", "", it.subject)) {
+        if (!cls.isNoisy) {
           reply.push(it);
         } else {
           noise.push(it);
         }
-        continue;
-      }
-
-      const fin = classifyFinanceOrRisk(it.subject, a.summary, a.category);
-      const due = this.itemDueIso(it);
-      const isNoisy =
-        !fin.match &&
-        (a.category === "рассылка" ||
-          a.category === "спам" ||
-          isMarketingNoise(it.from, a.category, a.importance, it.subject) ||
-          (isAutomatedSender(it.from) && a.importance !== "high"));
-
-      if (isNoisy) {
-        noise.push(it);
       } else {
-        const wantsReply =
-          a.actions.some((x) => /ответ|reply/i.test(x)) ||
-          a.importance === "high" ||
-          (!it.seen && !isAutomatedSender(it.from) && a.category !== "уведомление");
-        if (wantsReply) reply.push(it);
-
-        if (fin.match || Boolean(due)) {
-          finance.push(it);
+        if (cls.isNoisy) {
+          noise.push(it);
+        } else {
+          if (cls.wantsReply) reply.push(it);
+          if (cls.inFinance) finance.push(it);
         }
+        a.tasks.forEach((t, idx) => {
+          const id = `${itemKey(it)}::t${idx}`;
+          tasks.push({ item: it, text: t, done: Boolean(this.doneTasks[id]), id });
+        });
       }
 
-      a.tasks.forEach((t, idx) => {
-        const id = `${itemKey(it)}::t${idx}`;
-        tasks.push({ item: it, text: t, done: Boolean(this.doneTasks[id]), id });
-      });
+      const key = itemKey(it);
+      if (!allMeta.has(key)) {
+        allMeta.set(key, {
+          categories: cls.categories,
+          primary: cls.primary,
+          isWaiting: false,
+        });
+        for (const cat of cls.categories) allCounts[cat] += 1;
+        all.push(it);
+      }
     }
 
     // Waiting: outgoing sent items older than 48h without reply
@@ -559,6 +602,17 @@ export class SmartFeedController {
         analysis: null,
       }))
       .filter((it) => !this.isSuppressed(it));
+
+    for (const w of waiting) {
+      const key = itemKey(w);
+      if (!allMeta.has(key)) {
+        allMeta.set(key, { categories: ["waiting"], primary: "waiting", isWaiting: true });
+        allCounts.waiting += 1;
+        all.push(w);
+      }
+    }
+
+    all.sort(compareAllMailNewestFirst);
 
     const sortByUrgency = (arr: SmartFeedItem[]) =>
       arr.sort((a, b) => {
@@ -595,7 +649,7 @@ export class SmartFeedController {
       return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0);
     });
 
-    return { reply, waiting, finance, tasks, noise, unanalyzed };
+    return { reply, waiting, finance, tasks, noise, all, allMeta, allCounts, unanalyzed };
   }
 
   private buildNoiseEntries(items: SmartFeedItem[]): NoiseRowEntry[] {
@@ -647,13 +701,20 @@ export class SmartFeedController {
     return items.filter((it) => this.itemDueIso(it) === this.selectedDayIso);
   }
 
+  private visibleAll(b: Buckets): SmartFeedItem[] {
+    if (this.allChipFilter === "all") return b.all;
+    return b.all.filter((it) => b.allMeta.get(itemKey(it))?.categories.includes(this.allChipFilter as FeedCategory));
+  }
+
   private activeEntries(b: Buckets): Array<{ key: string; lead: SmartFeedItem; items: SmartFeedItem[]; stack?: NoiseStack<SmartFeedItem> }> {
     if (this.tab === "tasks") return [];
     if (this.tab === "noise") {
       return this.buildNoiseEntries(b.noise);
     }
     const list =
-      this.tab === "reply"
+      this.tab === "all"
+        ? this.visibleAll(b)
+        : this.tab === "reply"
         ? b.reply
         : this.tab === "waiting"
         ? b.waiting
@@ -718,6 +779,7 @@ export class SmartFeedController {
       { id: "finance", label: "Деньги и сроки", count: b.finance.length },
       { id: "tasks", label: "Задачи", count: b.tasks.filter((t) => !t.done).length },
       { id: "noise", label: "Рассылки и спам", count: this.buildNoiseEntries(b.noise).length },
+      { id: "all", label: this.cb.allMailLabel || "All mail", count: b.all.length },
     ];
     tabsEl.innerHTML = defs
       .map(
@@ -768,12 +830,41 @@ export class SmartFeedController {
     `;
   }
 
+  private renderAllChips(b: Buckets): void {
+    const bar = this.root.querySelector<HTMLElement>("#sf-all-chips");
+    if (!bar) return;
+    if (this.tab !== "all") {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    const chips: Array<{ id: "all" | FeedCategory; label: string; count: number }> = [
+      { id: "all", label: "Все", count: b.all.length },
+      ...FEED_CATEGORY_ORDER.map((cat) => ({
+        id: cat,
+        label: FEED_CATEGORY_META[cat].chipLabel,
+        count: b.allCounts[cat],
+      })),
+    ];
+    bar.innerHTML = chips
+      .map((c) => {
+        const active = this.allChipFilter === c.id;
+        const dot =
+          c.id === "all"
+            ? ""
+            : `<span class="sf-chip-dot sf-cat-dot-${c.id}" aria-hidden="true"></span>`;
+        return `<button type="button" class="sf-chip${active ? " on" : ""}" data-sf-chip="${c.id}" aria-pressed="${active}">${dot}<span>${esc(c.label)}</span><span class="sf-chip-cnt">${c.count}</span></button>`;
+      })
+      .join("");
+  }
+
   private render(): void {
     const b = this.buckets();
     this.cb.onRefreshBadge?.(b.reply.length);
     this.renderHeaderControls(b);
     this.renderTabs(b);
     this.renderDatesBar(b);
+    this.renderAllChips(b);
 
     const listEl = this.root.querySelector<HTMLElement>("#sf-list");
     const pvEl = this.root.querySelector<HTMLElement>("#sf-preview");
@@ -801,6 +892,9 @@ export class SmartFeedController {
     const active = this.selectedEntry(b)!;
     this.selectedKey = active.key;
 
+    const isAllTab = this.tab === "all";
+    const now = new Date();
+    let prevDayLabel = "";
     listEl.innerHTML = entries
       .map((entry) => {
         const it = entry.lead;
@@ -809,11 +903,12 @@ export class SmartFeedController {
         const sender = extractSenderName(it.from);
         const acc = shortAccountPrefix(this.cb.accountLabel(it.folder));
         const a = it.analysis;
+        const meta = isAllTab ? b.allMeta.get(itemKey(it)) : undefined;
         const fin = classifyFinanceOrRisk(it.subject, a?.summary ?? "", a?.category ?? "");
         const amount = extractAmount(`${it.subject} ${a?.summary ?? ""}`);
         const due = this.itemDueLabel(it);
         const spam =
-          this.tab === "noise" &&
+          (this.tab === "noise" || (isAllTab && meta?.primary === "noise")) &&
           !entry.stack &&
           isObviousSpam({
             from: it.from,
@@ -821,16 +916,24 @@ export class SmartFeedController {
             summary: a?.summary,
             category: a?.category,
           });
+        const isWaitingRow = this.tab === "waiting" || Boolean(meta?.isWaiting);
         const isHot = a?.importance === "high" || age.tone === "hot";
 
         const metaParts: string[] = [];
+        if (isAllTab && meta) {
+          for (const cat of meta.categories.slice(0, 2)) {
+            metaParts.push(
+              `<span class="sf-cat-badge sf-cat-${cat}">${esc(FEED_CATEGORY_META[cat].label)}</span>`,
+            );
+          }
+        }
         if (spam) {
           metaParts.push(`<span class="sf-meta-danger">Похоже на спам</span>`);
-        } else if (this.tab === "waiting") {
+        } else if (isWaitingRow) {
           metaParts.push(`<span class="sf-meta-warn">Нет ответа ${esc(age.label)}</span>`);
-        } else if (a?.importance === "high") {
+        } else if (!isAllTab && a?.importance === "high") {
           metaParts.push(`<span class="sf-meta-danger">Срочно</span>`);
-        } else if (fin.match) {
+        } else if (!isAllTab && fin.match) {
           metaParts.push(`<span class="sf-meta-warn">${esc(fin.tag)}</span>`);
         }
         if (amount) metaParts.push(`<span class="sf-meta-mono">${esc(amount)}</span>`);
@@ -844,15 +947,33 @@ export class SmartFeedController {
         const subjectLine = entry.stack
           ? `${it.subject} (×${entry.items.length})`
           : it.subject;
+        const summaryLine =
+          isAllTab && a?.summary
+            ? `<div class="sf-row-summary">${esc(a.summary)}</div>`
+            : "";
 
-        return `
-          <div class="sf-row${sel ? " selected" : ""}" data-sf-key="${esc(entry.key)}" tabindex="0">
+        let dayHead = "";
+        if (isAllTab) {
+          const dayLabel = formatDayGroupLabel(it.date, now);
+          if (dayLabel !== prevDayLabel) {
+            prevDayLabel = dayLabel;
+            dayHead = `<div class="sf-day-group">${esc(dayLabel)}</div>`;
+          }
+        }
+
+        const timeLabel = isAllTab ? this.cb.shortTime(it.date) || age.label : age.label;
+        const rowCls = `sf-row${sel ? " selected" : ""}${isAllTab ? " sf-row-all" : ""}`;
+        const catAttr = isAllTab && meta ? ` data-sf-cat="${meta.primary}"` : "";
+
+        return `${dayHead}
+          <div class="${rowCls}" data-sf-key="${esc(entry.key)}"${catAttr} tabindex="0">
             <div class="sf-row-top">
               <span class="sf-row-from">${esc(sender)}</span>
-              <span class="sf-age${isHot ? " hot" : age.tone === "warn" ? " warn" : ""}">${esc(age.label)}</span>
+              <span class="sf-age${isHot && !isAllTab ? " hot" : age.tone === "warn" && !isAllTab ? " warn" : ""}">${esc(timeLabel)}</span>
             </div>
             <div class="sf-row-subj">${esc(subjectLine)}</div>
-            <div class="sf-row-meta">${metaParts.join('<span class="sf-sep">·</span>')}</div>
+            ${summaryLine}
+            <div class="sf-row-meta">${metaParts.join(isAllTab ? " " : '<span class="sf-sep">·</span>')}</div>
             <div class="sf-row-acts">
               <button type="button" class="sf-r-ico ok" data-sf-row-act="done" data-sf-key="${esc(entry.key)}" title="Готово (E)" aria-label="Готово">${ICO_CHECK}</button>
               <button type="button" class="sf-r-ico" data-sf-row-act="snz" data-sf-key="${esc(entry.key)}" title="Отложить на завтра (S)" aria-label="Отложить">${ICO_CLOCK}</button>
@@ -932,10 +1053,11 @@ export class SmartFeedController {
     const acc = this.cb.accountLabel(item.folder);
     const due = this.itemDueLabel(item);
     const fin = classifyFinanceOrRisk(item.subject, a?.summary ?? "", a?.category ?? "");
-    const isWaiting = this.tab === "waiting";
+    const entryMeta = b.allMeta.get(k);
+    const isWaiting = this.tab === "waiting" || (this.tab === "all" && Boolean(entryMeta?.isWaiting));
     const isStack = Boolean(entry.stack && entry.items.length > 1);
     const obviousSpam =
-      this.tab === "noise" &&
+      (this.tab === "noise" || (this.tab === "all" && entryMeta?.primary === "noise")) &&
       !isStack &&
       isObviousSpam({
         from: item.from,
@@ -1313,8 +1435,10 @@ export class SmartFeedController {
         });
     }
 
+    const entryMeta = b.allMeta.get(k);
+    const isWaiting = this.tab === "waiting" || (this.tab === "all" && Boolean(entryMeta?.isWaiting));
     const email = extractEmailAddress(item.from);
-    if (email && this.tab !== "waiting" && !this.radarCache.has(k)) {
+    if (email && !isWaiting && Boolean(item.analysis) && !this.radarCache.has(k)) {
       void invoke<SenderHistoryDto>("get_sender_history", {
         email,
         excludeFolder: item.folder,
@@ -1411,7 +1535,8 @@ export class SmartFeedController {
     const now = Date.now();
     for (const it of items) {
       this.doneLocal[itemKey(it)] = now;
-      if (!it.seen && this.tab !== "waiting") {
+      const isWaitingItem = this.tab === "waiting" || (this.tab === "all" && Boolean(bBefore.allMeta.get(itemKey(it))?.isWaiting));
+      if (!it.seen && !isWaitingItem) {
         prevUnread.push(it);
         it.seen = true;
         void invoke("set_seen", { folder: it.folder, uid: it.uid, seen: true }).catch(() => undefined);

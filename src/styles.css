@@ -9200,3 +9200,152 @@ html[data-theme="light"] #smart-feed-view {
   .sf-list { flex: 0 0 300px; min-width: 240px; }
   .sf-timeline { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 }
+
+
+/* Smart Feed «Вся почта» (Variant 2 + compact category badges) */
+#smart-feed-view {
+  --sf-cat-reply: #f07474;
+  --sf-cat-waiting: #58a6ff;
+  --sf-cat-finance: #e8b04b;
+  --sf-cat-task: #a78bfa;
+  --sf-cat-noise: #8b949e;
+  --sf-cat-unparsed: #7c8598;
+  --sf-cat-other: #64748b;
+}
+html[data-theme="light"] #smart-feed-view {
+  --sf-cat-reply: #c92a2a;
+  --sf-cat-waiting: #0969da;
+  --sf-cat-finance: #a86207;
+  --sf-cat-task: #6d28d9;
+  --sf-cat-noise: #57606a;
+  --sf-cat-unparsed: #64748b;
+  --sf-cat-other: #94a3b8;
+}
+
+.sf-all-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--stroke2);
+  background: var(--bg-app);
+  flex: 0 0 auto;
+}
+.sf-all-chips.hidden { display: none; }
+.sf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text2);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.sf-chip:hover {
+  background: var(--hover);
+  color: var(--text-strong);
+}
+.sf-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.sf-chip-cnt {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+.sf-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.sf-cat-dot-reply { background: var(--sf-cat-reply); }
+.sf-cat-dot-waiting { background: var(--sf-cat-waiting); }
+.sf-cat-dot-finance { background: var(--sf-cat-finance); }
+.sf-cat-dot-task { background: var(--sf-cat-task); }
+.sf-cat-dot-noise { background: var(--sf-cat-noise); }
+.sf-cat-dot-unparsed { background: var(--sf-cat-unparsed); }
+
+.sf-day-group {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 5px 15px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text3);
+  background: var(--bg-elev-solid);
+  border-bottom: 1px solid var(--stroke2);
+}
+
+.sf-row-all {
+  padding-left: 17px;
+  border-left: 3px solid var(--sf-cat-other);
+}
+.sf-row-all[data-sf-cat="reply"] { border-left-color: var(--sf-cat-reply); }
+.sf-row-all[data-sf-cat="waiting"] { border-left-color: var(--sf-cat-waiting); }
+.sf-row-all[data-sf-cat="finance"] { border-left-color: var(--sf-cat-finance); }
+.sf-row-all[data-sf-cat="task"] { border-left-color: var(--sf-cat-task); }
+.sf-row-all[data-sf-cat="noise"] { border-left-color: var(--sf-cat-noise); }
+.sf-row-all[data-sf-cat="unparsed"] { border-left-color: var(--sf-cat-unparsed); }
+
+.sf-row-summary {
+  font-size: 11.5px;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-cat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.sf-cat-reply {
+  color: var(--sf-cat-reply);
+  background: color-mix(in srgb, var(--sf-cat-reply) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sf-cat-reply) 32%, transparent);
+}
+.sf-cat-waiting {
+  color: var(--sf-cat-waiting);
+  background: color-mix(in srgb, var(--sf-cat-waiting) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sf-cat-waiting) 32%, transparent);
+}
+.sf-cat-finance {
+  color: var(--sf-cat-finance);
+  background: color-mix(in srgb, var(--sf-cat-finance) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sf-cat-finance) 32%, transparent);
+}
+.sf-cat-task {
+  color: var(--sf-cat-task);
+  background: color-mix(in srgb, var(--sf-cat-task) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sf-cat-task) 32%, transparent);
+}
+.sf-cat-noise {
+  color: var(--sf-cat-noise);
+  background: color-mix(in srgb, var(--sf-cat-noise) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sf-cat-noise) 32%, transparent);
+}
+.sf-cat-unparsed {
+  color: var(--sf-cat-unparsed);
+  background: color-mix(in srgb, var(--sf-cat-unparsed) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sf-cat-unparsed) 32%, transparent);
+}

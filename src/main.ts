@@ -10231,6 +10231,7 @@ function initSmartFeed(): void {
     },
     shortTime: (raw: string) => shortTime(raw),
     accountLabel: (folderKey: string) => accountLabelForFolder(folderKey),
+    allMailLabel: FOLDER_ALIASES["all mail"],
   });
   if (
     !document.body.classList.contains("compose-window") &&
